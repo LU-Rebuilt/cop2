@@ -5,6 +5,39 @@
 See [progress](STATUS.md) for executed checks. The following stages describe evidence to collect.
 HKX is an essential independent delivery. Its failures never block the visual pipeline or its packaging.
 
+## Phase 3
+
+Source compatibility and visual validation · agreed 19 December 2026.
+See the [decision record](README.md#decisions--2026-12-19) and [design](DESIGN.md#phase-3-output-names).
+These are planned deliverables. The [CLI guide](CLI.md) documents the available build.
+
+1. **Source-derived names.** Add directory output and opt-in collision, icon and diagnostic
+   outputs. Exercise mixed case, embedded dots, matching LXF and LXFML stems, separate directories,
+   conflicting destinations and rollback. Preserve existing explicit-path workflows.
+2. **Comparison sheet.** Implement the [three panels](DESIGN.md#comparison-sheet) headlessly.
+   Put an enclosed smaller mesh inside a closed box. Verify that its projected edges appear
+   before HSR and disappear after removal while the outer edges stay aligned. Check black
+   interiors away from lines, back-facing edges, unchanged and reduced counts, labels, image
+   dimensions and the reduction calculation. Compare Final with a matching 512 px beauty render
+   for all three presets. Confirm ordinary outputs are byte-identical with the sheet on and off.
+3. **Corpus baseline.** Scan private client, Squareville and Official Model Repository fixtures.
+   Separate inventory, parsing, resource resolution, plain export and optimized validation.
+   Produce searchable local results with failure categories and ranked unmapped parts. Run
+   broad inexpensive checks before selected optimized jobs and visual comparisons.
+4. **LXF compatibility.** Compare XML and identical archived payloads across 2.1, 4.0 and 5.0.
+   Exercise all six client 2.1 subpart cases, legacy overrides, decorations, assemblies and flex.
+   Verify part identities, transforms, materials and counts. Track unsupported cases explicitly.
+5. **LDraw readers.** Add reusable LDR and MPD reading in lu-assets. Test external and embedded
+   submodels, bounded recursion, cycles, path containment, inherited colors and mirrored transforms.
+   Cover model-only DAT references and refusal of arbitrary part geometry.
+6. **LDraw conversion.** Translate to in-memory LXFML and expose optional XML export. Compare
+   mapped models to equivalent authored LXFML including asymmetric pivots, scale, orientation,
+   colors and all three LODs. Verify added and replaced client resources. Check mapping provenance
+   and redistribution rights before bundling tables.
+7. **Coverage and delivery.** Prioritize verified mappings by unresolved occurrence count. Report
+   complete models separately from mapped references. Repeat the corpus and package checks on
+   Windows and Linux including the NUC. Keep private assets, paths and derived reports out of Git.
+
 ## Phase 2
 
 Architecture, performance and validation · agreed 19 December 2026.

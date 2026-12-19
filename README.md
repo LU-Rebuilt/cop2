@@ -150,6 +150,20 @@ Keep the general inventory item renderer deferred.
 
 ## Decisions · 2026-12-19
 
+Christopher on [Phase 3](DEVELOPMENT.md#phase-3) source names and model compatibility
+
+> The rendered icons, hkx files, and NIFs should all match the same file name as the original lxf or lxfml. That's LU's convention. We change the file extension, obviously.
+
+> We should support both lxfml and lxf (lxf is lxfml but zipped).
+
+> we won't support arbitrary import of ldraw bricks themselves, only models
+
+Christopher on the [comparison sheet](DESIGN.md#comparison-sheet)
+
+> The wireframes are supposed to be see through wireframes, not opaque. I want just the wireframe itself, no shaded surface, with a high contrast background, maybe black background with orange wireframe. So that way we can see the interior geometry removed. Yes we should also show the triangle counts and amount removed and percentage reduction.
+
+> I agree with the rest.
+
 Christopher on Phase 2 architecture and scope
 
 > lu assets already has the foundational conversion stuff, COP2 depends on it, no? Also, we don't need generic mesh processing in LU-Rebuilt

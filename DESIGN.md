@@ -64,10 +64,29 @@ Bound archive expansion, parser allocations, geometry growth and trace work for 
 counts, finite transforms and paths before use. Keep cancellation possible between stages and during long jobs.
 Use stable identities, ordered output and explicit seeds so scheduling does not determine appearance.
 
+### Phase 3 output names
+
+For directory output, preserve the source filename including case and embedded dots, replacing
+only its final extension. For example, `Dragon.v2.lxf` yields `Dragon.v2.nif` and, when requested,
+`Dragon.v2.hkx` and `Dragon.v2.dds` or `Dragon.v2.png`. Use the outer filename for archives and
+multipart models. Keep diagnostics separate as `Dragon.v2.comparison.png` and `Dragon.v2.report.json`.
+The CLI plans paths before publishing. Detect conflicting destinations across sources, including
+case-insensitive collisions. Studio can choose separate directories while retaining the stem.
+
 ## Source and resource resolution
 
 - Accept raw LXFML or the model XML inside an LXF archive. Read `IMAGE100.LXFML` in memory. Keep the original
   bytes available to Studio, including the archive and its other contents. Normalize legacy layouts in memory.
+- Phase 3 targets LXFML 2.1, 4.0 and 5.0 in either container. Keep reusable archive reading,
+  LDraw parsing and translation into the existing LXFML model in lu-assets. COP2 supplies job
+  limits, validates against the assembled client and owns geometry assembly and export.
+- Resolve LDR and MPD submodels, inherited colors, nested and mirrored transforms, units, axes
+  and part-specific pivots. Accept DAT model references under the same rules. Use explicit,
+  traceable part and material mappings with verified LU corrections. Preserve source locations
+  through conversion. Allow normalized LXFML export without a temporary XML round trip.
+- Only client primitives supply geometry. Diagnose unresolved parts, colors, cycles and unsupported
+  custom geometry with the originating model and reference chain. Do not load arbitrary LDraw
+  meshes or silently discard pieces. Defer Studio IO containers until after LDR and MPD coverage.
 - Resolve the assembled client's effective resources. A project patch may replace geometry or a whole
   `res/brickdb.zip`. Use its effective `Materials.xml`. Preserve custom IDs and edits to existing colors.
   Database palette names assist validation. They do not cover all client materials.
@@ -162,6 +181,28 @@ Target transparent PNG and game-ready DDS. The ordinary inventory item renderer 
 For integrated builds, retain the equivalents of the reference's Lit and Glow attributes until rendering
 finishes. Rendering a serialized NIF alone can lose this distinction. The three render presets do not imply
 that COP2 owns server-side car and rocket module selection.
+
+### Comparison sheet
+
+The optional `--comparison` diagnostic produces a single 1536 × 512 PNG. Place three 512 × 512
+panels side by side with labels and statistics inside each panel. Fit the selected UGC camera
+once to the original LOD0. Share the projection, pose, framing and scale across all three panels.
+
+| Left | Center | Right |
+| --- | --- | --- |
+| Wireframe (Unoptimized) | Wireframe (Optimized) | Final |
+| Original assembled LOD0 and triangle count | Processed LOD0, triangle count, number removed and percentage reduction | 512 px beauty render with the selected UGC preset, materials and lighting |
+
+Draw thin antialiased orange triangle edges on solid black in both wireframes. Show all edges,
+including enclosed geometry, back faces and triangulation diagonals. Disable depth rejection,
+back-face culling, hidden-line removal, surface fills and lighting for the lines. Draw edges
+directly from indexed triangles. A nearest-surface ray hit would hide the geometry under review.
+
+Count all LOD0 triangles in the two displayed meshes, including transparent parts. Report the
+difference between original and processed counts and divide it by the original count for the
+percentage. Count triangles independently of edge overlap. Render Final through the UGC path
+at 512 px independently of the requested icon size. Requesting a sheet leaves all game assets
+and the ordinary icon unchanged.
 
 ## Studio handoff
 
