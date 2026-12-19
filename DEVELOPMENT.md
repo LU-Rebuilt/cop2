@@ -26,7 +26,8 @@ and the [CLI guide](CLI.md) for the available build.
    Produce searchable local results with failure categories and ranked unmapped parts. Run
    broad inexpensive checks before selected optimized jobs and visual comparisons.
 4. **LXF compatibility.** Compare XML and identical archived payloads across 2.1, 4.0 and 5.0.
-   Exercise all six client 2.1 subpart cases, legacy overrides, decorations, assemblies and flex.
+   Exercise all six client 2.1 subpart cases, legacy overrides, assemblies and flex.
+   Verify that zero-only decoration slots pass and nonzero IDs produce a clear rejection.
    Verify part identities, transforms, materials and counts. Track unsupported cases explicitly.
 5. **LDraw readers.** Add reusable LDR and MPD reading in lu-assets. Test external and embedded
    submodels, bounded recursion, cycles, path containment, inherited colors and mirrored transforms.
@@ -109,7 +110,7 @@ Build and run the fixture set on Windows and Linux without a graphics context.
 | Space Rocket Ride | Report the unresolved designs with part references and requested LODs. Produce no partial asset. Verify the Wonderland-only design in the same input. |
 | Controlled palette and overlay | Change one existing color, add a new color and replace a primitive. Confirm each affects only the intended source. Check whole-archive replacement, case handling and subpart gaps. |
 | Synthetic geometry | Exercise vertex and triangle limits independently immediately below, at and above 65,535. Include one oversized subpart and seams. Reconstruct triangles and attributes from the emitted shapes. |
-| Unsupported data | Check nonzero decoration, multi-bone flex, unknown colors, malformed XML or ZIP, missing LOD, invalid indices, nonfinite data, cancellation and resource exhaustion. Require actionable failure or verified support. |
+| Unsupported data | Check multi-bone flex, unknown colors, malformed XML or ZIP, missing LOD, invalid indices, nonfinite data, cancellation and resource exhaustion. Require actionable failure or verified support. |
 
 Read every successful output with the independent reader. Inspect the actual NIF in LU Renderer. Force each
 LOD separately in the asset viewer and check boundaries. An LOD0-only zone preview does not validate the rest.

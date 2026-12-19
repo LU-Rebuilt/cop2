@@ -38,7 +38,8 @@ different destinations. Retain the input and configuration alongside the project
 
 `build` and `inspect` accept LXFML 2.1, 4.0 and 5.0, either raw or wrapped as
 `IMAGE100.LXFML` in an LXF archive. Rigid parts require known designs and materials in the
-effective client. Unknown colors, real multi-bone deformation, nonzero decorations and
+effective client. Decals are out of scope. Zero-only decoration slots are accepted. A nonzero
+decoration ID stops the build and identifies the part. Unknown colors, real multi-bone deformation and
 unresolved legacy overrides produce diagnostics. Review older models visually before publishing.
 
 For LDraw, pass an LDR, MPD or model DAT. Basic bricks, plates and colors have built-in mappings.

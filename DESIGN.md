@@ -95,9 +95,12 @@ case-insensitive collisions. Studio can choose separate directories while retain
 - Resolve each design and its numbered subparts together. Prefer the main primitive library and consult
   `bricks_ldd/brickprimitives` for missing designs. Diagnose conflicting layouts, missing LODs, gaps,
   ambiguous case matches and unknown materials. Avoid filesystem enumeration order as a selection rule.
-- Preserve brick and part references, design and subpart, material slots, transforms, bones, decorations and
-  the correspondence to generated faces. A zero secondary material inherits the base material. Zero decoration
-  slots mean no decoration. Give an actionable source reference for unsupported flex, decals or assembly data.
+- Decal rendering is out of scope. The LU brick library does not support decals. Zero-only decoration
+  slots are empty. Report nonzero decoration IDs with the affected part and reject the build.
+  Preserve the original source bytes and never silently strip LDraw print suffixes.
+- Preserve brick and part references, design and subpart, material slots, transforms, bones and
+  the correspondence to generated faces. A zero secondary material inherits the base material.
+  Give an actionable source reference for unsupported flex or assembly data.
   Never silently omit a piece or substitute a color.
 - Use a common model-local origin, units and basis for all LODs and physics. Transform normals appropriately,
   preserve winding and handle mirrored transforms explicitly. Camera framing belongs only to the image path.

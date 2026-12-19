@@ -63,6 +63,8 @@ and rebuilding poses at double precision. This includes rounding changes. A chan
 The 558 remaining XML/archive failures include 334 missing design cases, 146 decorations,
 41 unknown materials, 16 missing transforms or flexible parts, 11 missing base colors,
 eight invalid or nonnumeric design fields, one invalid rotation axis and one empty model.
+The 146 decal rejections remain in the measured totals for comparability. Decal rendering is
+outside the development scope.
 The five successful client 2.1 models include the Ninja Detector. The loader recognizes the
 verified 75535 rigid tube assembly when its exact component pair is missing and reports the
 replacement. Ninja Training Mech has no material on part 56. No default color was assigned.
