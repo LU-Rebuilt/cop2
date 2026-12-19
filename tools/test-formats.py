@@ -53,6 +53,15 @@ with tempfile.TemporaryDirectory() as folder:
     expected=build("Model.v1.lxfml")
     for n in ("Model.v1.LDR","set.mpd","single.dat"):
         assert build(n)==expected
+    # Authored independently. LDraw's top center moves down a brick in LU space.
+    (root/"reference.lxfml").write_text(
+        '<LXFML versionMajor="5" versionMinor="0"><Bricks><Brick refID="0" designID="3005">'
+        '<Part refID="0" designID="3005" materials="21">'
+        '<Bone refID="0" transformation="1,0,0,0,1,0,0,0,1,0,-0.96,0"/>'
+        '</Part></Brick></Bricks></LXFML>')
+    assert build("reference.lxfml")==expected
+    (root/"colors.xml").write_text('<LDrawMapping><Material ldraw="4" lego="24"/></LDrawMapping>')
+    assert build("set.mpd","--mapping","colors.xml")!=expected
     run("convert","Model.v1.LDR","--replace","--output","part.ldr",error="overwrite")
     assert (root/"part.ldr").read_text()==piece
     (root/"escape.ldr").write_text(f"1 4 {pose} ../part.ldr\n")

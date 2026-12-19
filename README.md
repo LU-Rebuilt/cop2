@@ -85,6 +85,22 @@ Licensed under the [GNU Affero General Public License v3.0](LICENSE).
 Plain and optimized builds share a NIF writer. For Studio integration set RenderComponent.shader_id
 to 100 so the renderer resolves the exported shader prefixes. See the [CLI guide](CLI.md).
 
+## Private corpus tests
+
+Use new report names for each run. Reports contain source paths and client data. Keep them
+outside the repository. `--stage` accepts `inventory`, `parse`, `resolve`, `plain` or `optimized`.
+Each build uses an isolated temporary output folder. Large collections should start with
+plain builds. Optimized runs also preserve the comparison digest in the CSV.
+
+```sh
+python tools/corpus.py ./build-local/cop2 ./Client ./plain.csv ./Models --stage plain --jobs 3
+python tools/corpus-report.py ./plain.csv ./plain.html
+```
+
+Use `--mapping PATH` for a local LDraw table. The summary ranks missing designs by reported
+occurrences and unresolved DAT names by affected input. It reflects the first diagnosed
+blocker for each failed build. The HTML file works offline.
+
 ## Ownership
 
 | Owner | Responsibility |
