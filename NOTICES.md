@@ -12,7 +12,9 @@ does not provide source access to recipients outside the project.
 The paths below are relative to this file in a packaged installation.
 
 - [lu-assets](https://github.com/LU-Rebuilt/lu-assets/tree/d679049653cf2acceb232dc822f63aaf36fbbbb2)
-  provides the format readers and writers. See `lu_assets/LICENSE` and
+  provides the format readers and writers. The LDraw translator and LXF archive reader
+  are built from the local lu-assets format extensions in COP2's `shared/upstream`.
+  No external mapping file is distributed. See `lu_assets/LICENSE` and
   `lu_assets/THIRD_PARTY_NOTICES` for upstream notices covering the wider library.
 - COP2's palette tables were adapted on 2026-12-19 from the DarkflameServer
   contributors' [UgcPalette.cpp](https://github.com/DarkflameUniverse/DarkflameServer/blob/4d2c9071b6d6cd004f50a2895bf89cec4a293ba0/dUgcServer/Bricks/UgcPalette.cpp)

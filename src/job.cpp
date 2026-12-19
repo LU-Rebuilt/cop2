@@ -1,6 +1,7 @@
 #include "cop2/job.h"
 #include "cop2/image_io.h"
 #include "exterior.h"
+#include "lego/ldraw/ldraw.h"
 #ifdef COP2_GPU
 #include "gpu/backend.h"
 #endif
@@ -62,6 +63,8 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     if(o.light.super_emissive) o.lighting=true;
     if(o.max_rays) o.settings.remaining_rays=std::make_shared<std::atomic<std::uint64_t>>(o.max_rays);
     const bool build=o.operation==Operation::Build;
+    if(o.operation==Operation::Convert && !o.ldraw)
+        throw std::invalid_argument("convert expects an LDraw model");
     if(build && o.client.empty()) throw std::invalid_argument("build requires client");
     if(!build && (o.hsr||o.lighting||o.materials||o.include_collision))
         throw std::invalid_argument("processing requires build");
@@ -106,7 +109,28 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     }
 #endif
     std::vector<std::uint8_t> xml;
-    stage("parse",[&]{ xml=read_xml(input,o.limits); result.inventory=inspect(xml); });
+    if(o.ldraw) stage("translate",[&] {
+        if(o.mapping_xml.size()>o.limits.max_input_bytes)
+            throw std::runtime_error("mapping exceeds configured byte limit");
+        std::size_t remaining=o.limits.max_input_bytes-input.size();
+        auto translated=lu::assets::ldraw_convert(
+            {reinterpret_cast<const char*>(input.data()),input.size()},o.mapping_xml,
+            [&](std::string_view name){
+                check();
+                if(!o.read_submodel) throw std::runtime_error("no external submodel resolver");
+                auto contents=o.read_submodel(name);
+                if(contents.size()>remaining) throw std::runtime_error("submodel byte limit exceeded");
+                remaining-=contents.size();
+                return contents;
+            });
+        if(translated.size()>o.limits.max_input_bytes) throw std::runtime_error("expanded XML exceeds byte limit");
+        xml.assign(translated.begin(),translated.end());
+    });
+    stage("parse",[&]{
+        if(!o.ldraw) xml=read_xml(input,o.limits);
+        result.inventory=inspect(xml);
+    });
+    if(o.operation==Operation::Convert) result.lxfml=xml;
     if(o.client.empty()) return result;
     Model model;
     if(o.settings.cancel.stop_possible()) o.limits.cancel=o.settings.cancel;

@@ -1,7 +1,8 @@
 # COP2
 
 Content Optimization Pipeline 2 is a headless command-line processor in development for LU brick models
-on Windows and Linux. It builds plain and optimized multi-LOD NIFs from trusted LXF and LXFML, bakes lighting and produces UGC images. See the [CLI guide](CLI.md) and
+on Windows and Linux. It builds plain and optimized multi-LOD NIFs from trusted LXF, LXFML and
+mapped LDraw models, bakes lighting and produces UGC images and comparison sheets. See the [CLI guide](CLI.md) and
 [progress](STATUS.md) for verified capabilities and next steps.
 
 ## Library integration
@@ -20,6 +21,11 @@ request.image = cop2::Image::Png;
 auto result = cop2::run_job(request, source_bytes, &cache);
 // result.nif.bytes, result.image, result.shader_id, result.dispatches
 ```
+
+For LDraw set `request.ldraw`, supply a trusted `mapping_xml` view as needed and resolve external
+models with `read_submodel`. Keep referenced input alive through the call. `Operation::Convert` returns
+LXFML bytes. With HSR, `include_comparison` returns a PNG in `result.comparison`. The
+[format modules](shared/upstream/README.md) belong to lu-assets.
 
 Use `request.settings.cancel` for cooperative cancellation. Failed jobs throw without publishing.
 See [the development plan](DEVELOPMENT.md#phase-2) and [validation evidence](STATUS.md).

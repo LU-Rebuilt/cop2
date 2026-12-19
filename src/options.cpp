@@ -100,8 +100,11 @@ Options parse_options(int argc, char** argv) {
     if (argc < 3) throw std::invalid_argument("expected a command and source file");
     o.command = argv[1];
     o.source = fs::u8path(argv[2]);
-    if (o.command != "build" && o.command != "inspect" && o.command != "render")
+    if (o.command != "build" && o.command != "inspect" && o.command != "render" && o.command != "convert")
         throw std::invalid_argument("unknown command: " + o.command);
+    auto extension=o.source.extension().string();
+    for(auto& c:extension) if(c>='A' && c<='Z') c+='a'-'A';
+    o.ldraw=extension==".ldr" || extension==".mpd" || extension==".dat";
     std::set<std::string> seen;
     fs::path client, directory;
     for (int i = 3; i < argc; ++i) {
@@ -120,6 +123,7 @@ Options parse_options(int argc, char** argv) {
             throw std::invalid_argument("missing value for " + key);
         const auto path = fs::u8path(argv[i]);
         if (key == "--config") o.config = path;
+        else if (key == "--mapping") o.mapping = path;
         else if (key == "--client") client = path;
         else if (key == "--output-dir") directory = path;
         else if (key == "--report") o.report = path;
@@ -140,6 +144,8 @@ Options parse_options(int argc, char** argv) {
             dest+=suffix;
         }
     };
+    if(!o.ldraw && !o.mapping.empty()) throw std::invalid_argument("--mapping requires LDraw input");
+    if(o.command=="convert") derive(o.output,".lxfml");
     if(o.command=="build") derive(o.output,".nif");
     if(o.command=="render") derive(o.output,".png");
     if(seen.contains("--report")) derive(o.report,".report.json");
@@ -173,11 +179,18 @@ Options parse_options(int argc, char** argv) {
 #endif
         if (o.command != "build") throw std::invalid_argument("collision requires build");
     }
-    for (const auto& p : {o.report, o.output, o.collision, o.mask, o.icon, o.comparison}) {
-        if (!p.empty() && !o.config.empty() && fs::exists(p) && fs::equivalent(p, o.config))
+    std::set<fs::path> planned;
+    for (const auto& p : {o.report, o.output, o.collision, o.mask,
+                          o.command=="render"?fs::path{}:o.icon, o.comparison}) {
+        if(p.empty()) continue;
+        auto name=fs::weakly_canonical(fs::absolute(p)).native();
+        for(auto& c:name) if(c>='A' && c<='Z') c+='a'-'A';
+        if(!planned.emplace(name).second) throw std::invalid_argument("duplicate output path");
+        if (!o.config.empty() && fs::exists(p) && fs::equivalent(p, o.config))
             throw std::invalid_argument("output would overwrite configuration");
     }
-    o.operation=o.command=="inspect"?Operation::Inspect:o.command=="render"?Operation::Render:Operation::Build;
+    o.operation=o.command=="inspect"?Operation::Inspect:o.command=="render"?Operation::Render:
+                o.command=="convert"?Operation::Convert:Operation::Build;
     o.include_collision=!o.collision.empty();
     o.include_mask=!o.mask.empty();
     if(!o.icon.empty()) {

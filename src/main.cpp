@@ -44,10 +44,30 @@ Json geometry(const std::vector<cop2::Geometry>& levels) {
     return lods;
 }
 
-void run(const cop2::Options& o) {
+void run(cop2::Options o) {
     auto start=Clock::now();
     auto input=cop2::read_file(o.source,o.limits.max_input_bytes);
     cop2::Outputs outputs(o.source,o.replace);
+    namespace fs=std::filesystem;
+    auto protect=[&](const fs::path& dependency) {
+        for(const auto& p:{o.output,o.icon,o.mask,o.report,o.collision,o.comparison})
+            if(!p.empty() && fs::exists(p) && fs::equivalent(p,dependency))
+                throw std::invalid_argument("output would overwrite a source dependency");
+    };
+    std::vector<std::uint8_t> table;
+    if(!o.mapping.empty()) {
+        protect(o.mapping);
+        table=cop2::read_file(o.mapping,o.limits.max_input_bytes);
+        o.mapping_xml={reinterpret_cast<const char*>(table.data()),table.size()};
+    }
+    if(o.ldraw) o.read_submodel=[&,root=fs::canonical(o.source).parent_path()](std::string_view name) {
+        const auto path=fs::canonical(root/fs::u8path(name));
+        const auto rel=path.lexically_relative(root);
+        if(rel.empty() || *rel.begin()=="..") throw std::runtime_error("submodel outside source folder");
+        protect(path);
+        auto bytes=cop2::read_file(path,o.limits.max_input_bytes);
+        return std::string(bytes.begin(),bytes.end());
+    };
     auto job=cop2::run_job(o,input);
     auto& info=job.inventory;
     Json result=Json::object();
@@ -109,6 +129,8 @@ void run(const cop2::Options& o) {
         result["image"]={{"preset",o.preset},{"resolution",o.resolution},{"samples",o.samples},
                          {"rgbaCrc32",job.rgba_crc},{"bytes",job.image.size()},{"renderMs",job.stage_ms.at("image")}};
     }
+    if(o.command=="convert") outputs.stage(o.output,job.lxfml);
+    if(!table.empty()) result["mappingCrc32"]=crc32_z(0,table.data(),table.size());
     if(o.command=="build") {
         result["renderComponent"]={{"shader_id",job.shader_id}};
         result["shapes"]=job.nif.shapes;
@@ -149,8 +171,10 @@ void run(const cop2::Options& o) {
 
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
-        std::cout << "cop2 inspect MODEL.lxf[ml] [--client DIR]\n"
-                     "cop2 build MODEL.lxf[ml] --client DIR [--output MODEL.nif]\n"
+        std::cout << "cop2 inspect MODEL [--client DIR]\n"
+                     "cop2 convert MODEL.ldr|mpd|dat [--mapping ldraw.xml] [--output MODEL.lxfml]\n"
+                     "Model inputs: LXF, LXFML, LDR, MPD, model DAT. --mapping optional for LDraw.\n"
+                     "cop2 build MODEL --client DIR [--output MODEL.nif]\n"
                      "Outputs default beside MODEL. Use --output-dir DIR or individual filenames.\n"
                      "Options: --config FILE.toml --report [FILE.json] --timings --replace --materials\n"
 #ifdef COP2_TRACING

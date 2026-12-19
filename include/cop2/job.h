@@ -4,9 +4,10 @@
 #include "cop2/lighting.h"
 #include "cop2/render.h"
 #include <set>
+#include <functional>
 
 namespace cop2 {
-enum class Operation { Inspect, Build, Render };
+enum class Operation { Inspect, Build, Render, Convert };
 enum class Image { None, Png, Dds };
 enum class Backend { Auto, Cpu, Gpu };
 
@@ -14,6 +15,9 @@ struct Request {
     Backend backend{Backend::Auto};
     Operation operation{Operation::Build};
     std::filesystem::path client;
+    bool ldraw{};
+    std::string_view mapping_xml;
+    std::function<std::string(std::string_view)> read_submodel;
     lu::brick::Limits limits;
     std::array<float,4> ranges{0,50,100,10000};
     Settings settings;
@@ -52,7 +56,7 @@ struct Result {
     std::vector<Mask> masks;
     std::vector<BakeStats> bakes;
     lu::brick::NifResult nif;
-    std::vector<std::uint8_t> collision, image, comparison;
+    std::vector<std::uint8_t> collision, image, comparison, lxfml;
     std::uint32_t rgba_crc{};
     int shader_id{100};
     std::map<std::string,double> stage_ms;

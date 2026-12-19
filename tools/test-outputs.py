@@ -29,6 +29,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for f in (dest/"Brick.v2.nif", dest/"Brick.v2.report.json", root/"test.png", root/"custom.hkx"):
         assert f.stat().st_size
     run("--output", "custom.nif", "--report", "custom.nif", fails=True)
+    run("--output", "custom.nif", "--report", "CUSTOM.nif", fails=True)
     run("--output", "custom.nif", "--report", source, "--replace", fails=True)
     run("--output", "custom.nif", "--icon", "test.png", fails=True)
     assert not (root/"custom.nif").exists()

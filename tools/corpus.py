@@ -50,7 +50,14 @@ def examine(f):
             if result.returncode:
                 message=result.stderr.decode(errors="replace").removeprefix("cop2: ").strip()
                 row["error"]=message or f"exit {result.returncode}"
-                row["status"]=re.split(r"[:(]|\s\d|\s(?:on|for|at)\s",row["error"],1)[0].strip()[:80]
+                cause=row["error"].split(" -> ")[-1]
+                cause=re.sub(r"^LOD\d+ part \d+ design \d+: |^<source>.*?:\d+: ","",cause)
+                row["status"]=re.split(r"[:(]|\s\d|\s(?:on|for|at)\s",cause,maxsplit=1)[0].strip()[:80]
+                for category in ("missing part transformation","unresolved color","duplicate or ambiguous MPD section",
+                                 "raw geometry","unsupported decoration","unknown material","missing transform"):
+                    if category in cause:
+                        row["status"]=category
+                        break
                 return row
             data=json.loads(result.stdout)
             for k in ("versionMajor","bricks","parts","designs","decoratedParts","multiBoneParts","elapsedMs",
@@ -74,7 +81,7 @@ with args.report.open("x",encoding="utf-8",newline="") as file, ThreadPoolExecut
         message=row.get("error","")
         for design,count in re.findall(r"(\d+)\((\d+),",message):
             missing[design]+=int(count)
-        for item in re.findall(r"[\w.-]+\.dat\b",message,re.I):
+        for item in set(re.findall(r"[\w.-]+\.dat\b",message.lower(),re.I)):
             missing[item.lower()]+=1
         if n%100==0:
             file.flush()

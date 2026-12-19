@@ -1,4 +1,4 @@
-# Using COP2 0.2
+# Using COP2 0.3
 
 Use a **trusted** LXF or LXFML and a single assembled LU client. Apply the mod overlay before building.
 The clean client is optional and used only to identify unchanged colors. COP2 reads the inputs in place.
@@ -33,6 +33,30 @@ The first build retains every source face. Rebuild from the same original after 
 `--replace` for an intentional overwrite. Files stage next to the destinations. A failed publication
 tries to restore previous outputs. This is not crash-atomic across multiple files. Give concurrent jobs
 different destinations. Retain the input and configuration alongside the project sources.
+
+### Model formats
+
+`build` and `inspect` accept LXFML 2.1, 4.0 and 5.0, either raw or wrapped as
+`IMAGE100.LXFML` in an LXF archive. Rigid parts require known designs and materials in the
+effective client. Unknown colors, real multi-bone deformation, nonzero decorations and
+unresolved legacy overrides produce diagnostics. Review older models visually before publishing.
+
+For LDraw, pass an LDR, MPD or model DAT. Basic bricks, plates and colors have built-in mappings.
+Supply a trusted `ldraw.xml` with `--mapping` for additional color, design and pivot records.
+The table stays with you. A mapping does not supply geometry. Build still requires the client's
+brick library and all three LODs.
+
+```sh
+cop2 convert Model.mpd --mapping ./ldraw.xml
+cop2 inspect Model.mpd --mapping ./ldraw.xml --client ./Client
+cop2 build Model.mpd --mapping ./ldraw.xml --client ./Client --optimize --comparison --icon
+```
+
+The first command writes `Model.lxfml` in LXFML 5.0 format. Add `--client` to validate against
+that client before publishing it. Direct builds translate in memory. External LDR and MPD
+submodels must stay in the source tree. Use exact filesystem case for portability. Embedded
+MPD sections resolve by name. Raw geometry, unresolved printed variants, ambiguous sections,
+cycles and missing mappings fail. Export IO files to LDraw in their authoring application first.
 
 ### Registering the model in Studio
 
