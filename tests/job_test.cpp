@@ -19,6 +19,17 @@ int main(int argc,char** argv) try {
     auto plain=cop2::run_job(q,data,&cache);
     require(plain.nif.bytes==write_nif(assemble(read_xml(data),dir)).bytes,"plain job differs");
     require(plain.inventory.parts==1 && plain.original.size()==3,"inventory");
+    auto decal=raw;
+    decal.replace(decal.find("decoration="),14,"decoration=\"25,0\"");
+    auto printed=zip("IMAGE100.LXFML",decal);
+    auto bare=cop2::run_job(q,printed,&cache);
+    require(bare.inventory.decorated_parts==1 && bare.warnings.size()==1 &&
+            bare.warnings.front().find("Ignored decal slots 25,0 on part 7")!=std::string::npos &&
+            bare.nif.bytes==plain.nif.bytes,"decal omission must preserve plain geometry");
+    std::string legacy=R"(<LXFML versionMajor="4"><Scene><Model><Group><Part refID="7" designID="2" materialID="330"><Decoration decorationID="42"/></Part></Group></Model></Scene></LXFML>)";
+    auto old=cop2::run_job(q,zip("image100.lxfml",legacy),&cache);
+    require(old.inventory.decorated_parts==1 && old.warnings.size()==1 &&
+            old.warnings[0].find("Ignored decal IDs 42 on part 7")!=std::string::npos,"legacy decal warning");
 #ifdef COP2_TRACING
     q.optimize=true;
     q.automatic_ground=true;
@@ -27,6 +38,9 @@ int main(int argc,char** argv) try {
     q.max_rays=10000000;
     auto result=cop2::run_job(q,data,&cache);
     auto second=cop2::run_job(q,data,&cache);
+    auto opt=cop2::run_job(q,printed,&cache);
+    require(opt.nif.bytes==result.nif.bytes && opt.image==result.image &&
+            opt.warnings.size()==result.warnings.size()+1,"optimization changed after decal omission");
     require(result.ground==-4 && result.masks.size()==3 && result.bakes.size()==3,"passes");
     require(result.nif.bytes==second.nif.bytes && !result.image.empty() && result.image==second.image,"reuse");
     if(argc>1) {

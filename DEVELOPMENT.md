@@ -27,7 +27,8 @@ and the [CLI guide](CLI.md) for the available build.
    broad inexpensive checks before selected optimized jobs and visual comparisons.
 4. **LXF compatibility.** Compare XML and identical archived payloads across 2.1, 4.0 and 5.0.
    Exercise all six client 2.1 subpart cases, legacy overrides, assemblies and flex.
-   Verify that zero-only decoration slots pass and nonzero IDs produce a clear rejection.
+   Verify zero-only slots stay quiet. Nonzero IDs must warn once per affected part across LODs
+   and preserve identical plain and optimized output compared with the undecorated control.
    Verify part identities, transforms, materials and counts. Track unsupported cases explicitly.
 5. **LDraw readers.** Add reusable LDR and MPD reading in lu-assets. Test external and embedded
    submodels, bounded recursion, cycles, path containment, inherited colors and mirrored transforms.

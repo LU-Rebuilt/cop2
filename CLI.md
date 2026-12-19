@@ -38,8 +38,9 @@ different destinations. Retain the input and configuration alongside the project
 
 `build` and `inspect` accept LXFML 2.1, 4.0 and 5.0, either raw or wrapped as
 `IMAGE100.LXFML` in an LXF archive. Rigid parts require known designs and materials in the
-effective client. Decals are out of scope. Zero-only decoration slots are accepted. A nonzero
-decoration ID stops the build and identifies the part. Unknown colors, real multi-bone deformation and
+effective client. COP2 keeps the brick and base materials, skips decals and reports the affected
+part and decal in JSON `warnings`. Empty and zero-only slots stay quiet. Unknown colors, real
+multi-bone deformation and
 unresolved legacy overrides produce diagnostics. Review older models visually before publishing.
 
 For LDraw, pass an LDR, MPD or model DAT. Basic bricks, plates and colors have built-in mappings.
@@ -56,7 +57,9 @@ cop2 build Model.mpd --mapping ./ldraw.xml --client ./Client --optimize --compar
 The first command writes `Model.lxfml` in LXFML 5.0 format. Add `--client` to validate against
 that client before publishing it. Direct builds translate in memory. External LDR and MPD
 submodels must stay in the source tree. Use exact filesystem case for portability. Embedded
-MPD sections resolve by name. Raw geometry, unresolved printed variants, ambiguous sections,
+MPD sections resolve by name. A mapped decoration or a two-character print code (`pXX`) with
+a known underlying part and pivot produces bare geometry and a warning. The mould variant is
+preserved. Raw geometry, unresolved part variants, ambiguous sections,
 cycles and missing mappings fail. Export IO files to LDraw in their authoring application first.
 
 ### Registering the model in Studio

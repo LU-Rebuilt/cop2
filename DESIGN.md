@@ -96,8 +96,11 @@ case-insensitive collisions. Studio can choose separate directories while retain
   `bricks_ldd/brickprimitives` for missing designs. Diagnose conflicting layouts, missing LODs, gaps,
   ambiguous case matches and unknown materials. Avoid filesystem enumeration order as a selection rule.
 - Decal rendering is out of scope. The LU brick library does not support decals. Zero-only decoration
-  slots are empty. Report nonzero decoration IDs with the affected part and reject the build.
-  Preserve the original source bytes and never silently strip LDraw print suffixes.
+  slots are empty. For other slots, keep the brick and materials, omit the decal and report
+  the affected part and decoration in the job warnings once across all LODs. Preserve the
+  original bytes. For LDraw use a mapped decoration or resolve a recognized print suffix
+  against a known base including the mould variant. Warn about the lost pattern. Unknown
+  geometry, materials and pivots still require diagnostics and block publication.
 - Preserve brick and part references, design and subpart, material slots, transforms, bones and
   the correspondence to generated faces. A zero secondary material inherits the base material.
   Give an actionable source reference for unsupported flex or assembly data.

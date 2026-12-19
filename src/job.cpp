@@ -122,6 +122,8 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
                 if(contents.size()>remaining) throw std::runtime_error("submodel byte limit exceeded");
                 remaining-=contents.size();
                 return contents;
+            },[&](std::string_view name,unsigned part) {
+                result.warnings.push_back("Ignored decal on "+std::string(name)+" for part "+std::to_string(part));
             });
         if(translated.size()>o.limits.max_input_bytes) throw std::runtime_error("expanded XML exceeds byte limit");
         xml.assign(translated.begin(),translated.end());

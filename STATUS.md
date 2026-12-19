@@ -7,7 +7,7 @@ Updated 19 December 2026. [Plan](DEVELOPMENT.md) · [Design](DESIGN.md) · [Pend
 The CLI and standalone lu::brick target read LXF and LXFML, resolve client resources and build plain NIFs
 with independent typed readback. They use the XML, geometry and NIF code from the pinned
 [lu-assets source](https://github.com/LU-Rebuilt/lu-assets/tree/d679049653cf2acceb232dc822f63aaf36fbbbb2).
-The dependency is isolated from the artist's working checkout. COP2 0.3.0 keeps lu::brick inside
+The dependency is isolated from the artist's working checkout. COP2 0.3.1 keeps lu::brick inside
 the repository. Plain and optimized jobs share [cop2::run_job](include/cop2/job.h). The CLI owns
 files and publication. Optional Vulkan tracing accelerates HSR and lighting. Automatic ground uses
 the transformed LOD0 minimum for every LOD and blocks biased downward contact rays. Ground defaults
@@ -26,6 +26,30 @@ to off. See the [Phase 3 plan](DEVELOPMENT.md#phase-3) and [CLI guide](CLI.md).
 | 7. Hardening | Ray and geometry limits, Linux interrupt, publication rollback and repeatability tested. Use trusted inputs only. |
 | 8. Release | Development ZIP and TGZ built, extracted, smoke-tested and verified on x86-64. |
 | HKX | Fixed LOD0 mesh and authored box compounds passed readback and aperture tests on all three compilers. No MOPP acceleration. Native checks still pending. |
+
+## Decal compatibility, 19 December 2026
+
+COP2 0.3.1 keeps the plain geometry, omits decal artwork and identifies affected parts in
+the JSON warnings. Empty slots remain quiet. LDraw supports mapped decoration records and
+two-character print codes on known base parts. Unsupported geometry still fails.
+
+The Windows and Linux NUC plain-build sweeps each completed 9,471 of 10,012 files, up from
+9,413. Each input matched across platforms on status, warnings and successful LOD counts.
+Each platform retained all 9,413 of its previous successful NIF CRC32 values. All 58 new
+successes issued a decal warning. They include 50 LXFML files, five LXFs and three MPDs.
+
+| Outcome for the 146 prior LXF/LXFML decal failures | Files |
+| --- | ---: |
+| Converted with warnings | 55 |
+| Missing client designs | 74 |
+| Missing transform or unsupported flex | 9 |
+| Unknown material | 7 |
+| Missing base material | 1 |
+
+Counts reflect the first remaining diagnostic. Synthetic cases cover 4.0 surface overrides,
+5.0 slots, archive input, quiet zero IDs and identical NIF and icon bytes with decals omitted.
+Three recovered real models also produced optimized NIF, HKX, DDS and comparison sheets on
+Windows. Native collision remains unverified. The 0.3.0 measurements below are historical.
 
 ## Phase 3 results, 19 December 2026
 

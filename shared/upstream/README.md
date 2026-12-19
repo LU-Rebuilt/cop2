@@ -1,7 +1,7 @@
 # Format source overlay
 
 This directory carries the format modules and LDraw test from the local lu-assets
-`feature/brick-model-formats` commit `e3ff20d`, based on the pinned `d679049`. It keeps
+`feature/brick-model-formats` commit `4fc5542`, based on the pinned `d679049`. It keeps
 a private checkout reproducible while those changes await upstream integration. No client,
 third-party conversion table, LDraw primitive or reference asset is included.
 

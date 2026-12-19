@@ -176,6 +176,8 @@ Christopher on decal support
 
 > LU brick library doesn't support decals. We should leave them out of scope.
 
+> Yeah, we should just ignore decals and issue a warning. They shouldn't prevent the model from converting.
+
 Christopher on [Phase 3](DEVELOPMENT.md#phase-3) source names and model compatibility
 
 > Cop2's output should go in the same folder as its it input, by default. So you give it an lxfml, and the nif/hkx/comparisons/icon go in the same folder as the source lxfml for example. This is how LU generally works as well. We should also support explicit per-file output destinations.

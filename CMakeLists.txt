@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(cop2 VERSION 0.3.0 LANGUAGES C CXX)
+project(cop2 VERSION 0.3.1 LANGUAGES C CXX)
 include(CTest)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(ZLIB_USE_STATIC_LIBS ON)

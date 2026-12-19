@@ -337,8 +337,13 @@ Legacy legacy_placements(assets::LxfmlFile& input,const auto& available,Model& o
     for (const auto& model:input.scene.models) for (const auto& group:model.groups) {
         const auto frame=Pose{}.child(group);
         for (const auto& p:group.parts) {
-            for (const auto& d:p.decorations) if (d.decoration_id)
-                throw Error("unsupported decoration "+to_string(d.decoration_id)+" on part "+to_string(p.ref_id));
+            std::string decals;
+            for (const auto& d:p.decorations) if (d.decoration_id) {
+                if(!decals.empty()) decals+=',';
+                decals+=to_string(d.decoration_id);
+            }
+            if(!decals.empty()) output.warnings.push_back("Ignored decal IDs "+decals+
+                " on part "+to_string(p.ref_id)+" (design "+to_string(p.design_id)+")");
             restore(p.ref_id,frame.child(p),p.sub_materials);
         }
     }
@@ -474,8 +479,9 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
                 const int id=part.design_id;
                 try {
                     if (part.bones.size()!=1) throw Error("missing transform or unsupported flex");
-                    if (!part.decoration.empty()) for (auto dec:slots(part.decoration))
-                        if (dec) throw Error("unsupported decoration "+to_string(dec));
+                    if (!lod && part.decoration.find_first_not_of("0, \t\n\r")!=std::string::npos)
+                        output.warnings.push_back("Ignored decal slots "+part.decoration+
+                            " on part "+to_string(part.ref_id)+" (design "+to_string(id)+")");
                     auto materials=slots(part.materials);
                     const Transform transform(part.bones.front());
                     if (!library.contains(id) && !fallback.contains(id)) {

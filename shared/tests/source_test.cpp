@@ -72,7 +72,10 @@ int main() try {
     }
     rejects([&]{load(scene(R"(<SubMaterial surfaceID="2" materialID="21"/>)"));},"missing material surface");
     rejects([&]{load(scene(R"(<SubMaterial surfaceID="1"/><SubMaterial surfaceID="1"/>)"));},"duplicate surface");
-    rejects([&]{load(scene(R"(<Decoration decorationID="1"/>)"));},"unsupported decoration");
+    const auto marked=load(scene(R"(<SubMaterial surfaceID="1" materialID="21"/><Decoration decorationID="1"/><Decoration decorationID="2"/>)"));
+    require(marked.warnings.size()==1 && marked.warnings[0].find("1,2 on part 5")!=std::string::npos,
+            "legacy decal diagnostics");
+    require(write_nif(marked).bytes==write_nif(old).bytes,"legacy decals changed material or geometry");
     const auto v2=load(R"(<LXFML majorVersion="2" minorVersion="1"><Models><Model x="1">
         <Brick brickID="2" brickRefID="1" materialID="21"/>
         <Group y="1"><Group angle="90" az="1" rotPivX="1">
@@ -110,7 +113,12 @@ int main() try {
         return Buffer(s.begin(),s.end());
     };
     rejects([&]{assemble(changed("330,0","55,0"),res);},"unknown material");
-    rejects([&]{assemble(changed("decoration=\"0,0","decoration=\"4,0"),res);},"unsupported decoration");
+    const auto printed=assemble(changed("decoration=\"0,0","decoration=\"4,0"),res);
+    require(printed.warnings.size()==1 && printed.warnings[0].find("4,0 on part 7")!=std::string::npos,
+            "one decal warning for all LODs");
+    const auto unprinted=assemble(xml,res);
+    require(unprinted.warnings.empty() && write_nif(printed).bytes==write_nif(unprinted).bytes,
+            "zero slots are empty and prints cannot change NIF bytes");
     const auto dir=res/"BrickPrimitives"/"LoD2";
     save(res/"Bricks_ldd"/"BrickPrimitives"/"LoD2"/"2.g",triangle());
     rejects([&]{assemble(xml,res);},"conflicting primary");
