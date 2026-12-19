@@ -8,12 +8,19 @@ visual asset. Optimization is an explicit choice on any build, including reimpor
 
 ## Boundaries
 
+“Preserve the HKX work on a separate branch for LU Studio and remove it from COP2 completely.”
+— Christopher, 19 December 2026.
+
+COP2 produces visual assets. For UGC the client generates its own collision. Studio owns
+authored collision and can reuse the experimental exporter and tests saved on
+`archive/lu-studio-hkx` at `4a49e45`. Keep the underlying format support in lu-assets.
+
 | Component | Input and output | Responsibility |
 | --- | --- | --- |
 | `lu-assets` | File bytes ↔ format data | Existing XML, LXFML, primitive geometry, NIF and HKX format support. |
-| COP2 C++ library | Source, effective client and settings → artifacts, metrics and diagnostics | Resolve resources, place parts, assign materials, assemble LODs, optionally optimize, batch and split, generate collision, export and verify, render UGC images and enforce job budgets. |
+| COP2 C++ library | Source, effective client and settings → artifacts, metrics and diagnostics | Resolve resources, place parts, assign materials, assemble LODs, optionally optimize, batch and split, export and verify, render UGC images and enforce job budgets. |
 | COP2 CLI | Files and settings → core request, outputs, report and process status | Headless entry point for people, batch jobs and server workers. |
-| LU Studio | Project and authoring choices → import, preview, publish and reimport | Source preservation, paths, LOTs, database edits, deployment and editor UI. |
+| LU Studio | Project and authoring choices → import, preview, publish and reimport | Collision authoring, source preservation, paths, LOTs, database edits, deployment and editor UI. |
 | LU Renderer | Exported assets → real-time preview | Show the actual NIF, LODs and materials. The asset viewer works without a zone. |
 | Server integration | Player submissions → bounded conversion jobs and delivery | Queues, moderation, storage, caches, policy, manifests and distribution live with the caller. |
 
@@ -47,7 +54,7 @@ unavailable support. A CPU-only installation requires no GPU runtime or LU Rende
 | Operation | Intended behavior |
 | --- | --- |
 | Inspect | Resolve a source, summarize parts, materials, bounds and LOD coverage and report problems without publishing. |
-| Build | Write a plain NIF by default. Allow optimization, collision and a UGC image to be requested independently. |
+| Build | Write a plain NIF by default. Allow optimization and a UGC image to be requested independently. |
 | Render | Render an existing supported model using a UGC preset. A standalone NIF may have lost source attributes. Report those limits. |
 
 Support explicit input, client resource root, output paths, reusable settings, seed, preset, resolution,
@@ -70,7 +77,7 @@ Default each requested output to the input folder. A shared output directory ove
 default and an explicit file destination takes precedence for that file alone. Preserve the
 source filename including case and embedded dots, replacing
 only its final extension. For example, `Dragon.v2.lxf` yields `Dragon.v2.nif` and, when requested,
-`Dragon.v2.hkx` and `Dragon.v2.dds` or `Dragon.v2.png`. Use the outer filename for archives and
+`Dragon.v2.dds` or `Dragon.v2.png`. Use the outer filename for archives and
 multipart models. Keep diagnostics separate as `Dragon.v2.comparison.png` and `Dragon.v2.report.json`.
 The CLI plans paths before publishing. Detect conflicting destinations across sources, including
 case-insensitive collisions. Studio can choose separate directories while retaining the stem.
@@ -161,22 +168,18 @@ square LU unit. Keep interior sampling independent of the path direction sequenc
   transformed LOD0 before filtering, shared across all LODs. Explicit mode retains the numeric elevation
   in model space. Treat the region below the surface as solid and absorbing. A ray leaving the contact
   surface downward is blocked even if its origin bias places it below the floor. Upward escape remains
-  possible. The ground participates only in HSR. It adds no exported geometry, lighting occluder or
-  collision and never translates the asset.
+  possible. The ground participates only in HSR. It adds no exported geometry or lighting occluder and
+  never translates the asset.
 - Benchmark the vertex pre-pass against the full trace. It may only establish early retention. Skipping a retained face must not change
   the sampling identities of remaining faces.
 
-### NIF and HKX
+### NIF
 
 Emit a single multi-LOD NIF with valid range data, LU-compatible shape and material conventions and separate
 opaque and transparent batches. Retain authored distance ranges on reimport. Split before either 65,535
 vertices or 65,535 triangles per shape would be exceeded. Split even a single oversized subpart on triangle
 boundaries, remapping indices and all corresponding attributes. Read back the final file. Check ranges, bounds,
 indices, counts, materials and coverage against the post-processing model.
-
-Collision is optional. Derive it from the intended physical geometry in the original model frame, independent
-of HSR, image-only meshes and repeated LODs. Support authored collision as a separate input. Do not advertise
-generated collision until a controlled in-game test proves the intended HKX is used.
 
 ### UGC images
 
@@ -214,7 +217,7 @@ once to the original LOD0. Share the projection, pose, framing and scale across 
 
 “To our comparison breakdown image, let's add the bake device and bake time.” — Christopher, 2026-12-19.
 Show the actual tracing backend and combined HSR and lighting time across all LODs under the
-optimized title. Exclude icon rendering, collision and export. Keep the Final panel unchanged.
+optimized title. Exclude icon rendering and export. Keep the Final panel unchanged.
 “Let's do seconds instead of ms” — Christopher, 2026-12-19. Display seconds to three decimal places.
 
 | Left | Center | Right |

@@ -4,6 +4,14 @@ Updated 19 December 2026. [Plan](DEVELOPMENT.md) · [Design](DESIGN.md) · [Pend
 
 ## Current state
 
+COP2 0.4.0 removes collision export from the CLI, configuration and C++ API.
+Earlier collision results below describe archived builds. See [ownership](DESIGN.md#boundaries).
+
+Windows Vulkan passed 19 tests and Linux CPU passed 18. The Windows package produced
+byte-identical DDS files for three modular rockets and a seven-part car compared with
+the archived build. Plain and optimized `3littlebricks.lxf` NIF and DDS outputs also
+matched byte for byte. The old CLI flag and TOML key fail before output publication.
+
 The CLI and standalone lu::brick target read LXF and LXFML, resolve client resources and build plain NIFs
 with independent typed readback. They use the XML, geometry and NIF code from the pinned
 [lu-assets source](https://github.com/LU-Rebuilt/lu-assets/tree/d679049653cf2acceb232dc822f63aaf36fbbbb2).
@@ -25,7 +33,6 @@ to off. See the [Phase 3 plan](DEVELOPMENT.md#phase-3) and [CLI guide](CLI.md).
 | 6. UGC rendering | All three presets compared with the pinned scene. Car glass differs. See measurements below. |
 | 7. Hardening | Ray and geometry limits, Linux interrupt, publication rollback and repeatability tested. Use trusted inputs only. |
 | 8. Release | Development ZIP and TGZ built, extracted, smoke-tested and verified on x86-64. |
-| HKX | Fixed LOD0 mesh and authored box compounds passed readback and aperture tests on all three compilers. No MOPP acceleration. Native checks still pending. |
 
 ## Decal compatibility, 19 December 2026
 
@@ -286,8 +293,7 @@ on all three levels in SuperEmissive mode. The installed client and database wer
 
 Native acceptance remains separate. In a disposable project register a fresh LOT with shader 100,
 preserve the source, build matching client and server data, enable GM level 8 and spawn the prop.
-Check lighting with bloom controlled and verify the actual DDS. Swap the doorway, blocked and absent
-HKX while keeping the NIF unchanged. Verify client and server collision separately. These steps,
+Check lighting with bloom controlled and verify the actual DDS. These steps,
 Studio reimport, per-platform production limits and validation against untrusted uploads remain open.
 The optional vertex pre-pass and general inventory renders remain deferred.
 
@@ -295,7 +301,7 @@ The optional vertex pre-pass and general inventory renders remain deferred.
 
 The measurements above use local trusted inputs. See the [reference audit](REFERENCE-AUDIT.md),
 [synthetic tests](tests) and [replay tools](tools). Hardware coverage is limited to the devices
-listed above. Native game, server collision and untrusted asset handling remain unverified.
+listed above. Native game and untrusted asset handling remain unverified.
 
 ### Working agreement
 

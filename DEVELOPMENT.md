@@ -3,7 +3,6 @@
 19 December 2026 · [Design](DESIGN.md) · [Audit](REFERENCE-AUDIT.md) · [Decision backlog](OPEN-QUESTIONS.md)
 
 See [progress](STATUS.md) for executed checks. The following stages describe evidence to collect.
-HKX is an essential independent delivery. Its failures never block the visual pipeline or its packaging.
 
 ## Phase 3
 
@@ -12,7 +11,7 @@ See the [decision record](README.md#decisions--2026-12-19) and [design](DESIGN.m
 See [measured coverage](STATUS.md#phase-3-results-19-december-2026) for the delivered scope
 and the [CLI guide](CLI.md) for the available build.
 
-1. **Source-derived names.** Add directory output and opt-in collision, icon and diagnostic
+1. **Source-derived names.** Add directory output and opt-in icon and diagnostic
    outputs. Exercise mixed case, embedded dots, matching LXF and LXFML stems, separate directories,
    conflicting destinations and rollback. Preserve existing explicit-path workflows.
 2. **Comparison sheet.** Implement the [three panels](DESIGN.md#comparison-sheet) headlessly.
@@ -60,7 +59,7 @@ hardware coverage, device selection and performance targets. The implementation 
 3. **Correct ground contact before optimizing.** Compare off, automatic and explicit elevation. Test
    translated, negative-height, mirrored and uneven assets, tiny gaps, flush undersides, elevated faces,
    downward and upward rays, protected volumes and LODs with different minima. Compare masks against
-   a solid test slab. Verify the common height, unchanged source coordinates and identical collision.
+   a solid test slab. Verify the common height and unchanged source coordinates.
    Test the lighting pass on fixed geometry to isolate ground effects from HSR topology changes.
 4. **Optimize CPU HSR.** Profile the hot path. Measure a retention-only vertex pre-pass, shared edge
    work, scheduling, instancing and compatible acceleration reuse separately. Preserve sample identities
@@ -75,7 +74,7 @@ hardware coverage, device selection and performance targets. The implementation 
    preserved opacity and images against CPU. Record unavailable hardware coverage explicitly.
 6. **Validate and package.** Repeat the Phase 1 fidelity, hardening and package checks below on Windows
    and Linux, including the NUC CPU path. Verify extracted CPU-only packages without GPU libraries.
-   Compare Toolbox and the pinned UGC references, keep HKX compatibility independent, and distinguish
+   Compare Toolbox and the pinned UGC references and distinguish
    native client evidence from reader and viewer tests. Publish measured before/after results and limits
    in STATUS.md. Keep private references and client data out of Git.
 
@@ -168,13 +167,6 @@ tall rocket, a wide car and transparent and glowing parts. Confirm the correct p
 padding, roll, light directions, soft shadows, highlights and preserved alpha. Compare over dark and light
 backgrounds. Compare integrated output to standalone NIF input and report attribute loss. Decode PNG and DDS,
 check orientation and alpha, and load the game output in the client. Keep image changes out of the model export.
-
-## Independent delivery. Collision
-
-Test a compound and a triangle mesh as separate paths. Inspect packfile root offsets, fixups, shape bounds,
-filtering, transforms and acceleration data. Validate with an independent reader and a known working prop.
-Keep the visual NIF fixed and swap between two explicit collision files that block and open the same passage.
-Confirm both client and server behavior changes. Compare against a missing-file control to rule out fallback.
 
 ## 7. Optimization and hardening
 

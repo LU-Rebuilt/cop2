@@ -69,10 +69,6 @@ geometry and colors. Without a baseline, stock corrections are skipped to avoid 
 The palette tables in src/materials.cpp adapt DarkflameServer's UgcPalette.cpp, revision 4d2c9071,
 under AGPL-3.0, based on LU Toolbox.
 
-For experimental collision configure with `-DLU_BRICK_COLLISION=ON` and add `--collision model.hkx`
-to a build. Without configured collision boxes this emits one fixed, unaccelerated mesh using all original LOD0 triangles, including transparent
-ones. The SDK reader verifies the serialized geometry. Native client and server behavior remains unverified.
-
 Licensed under the [GNU Affero General Public License v3.0](LICENSE).
 
 ## Plan
@@ -106,8 +102,8 @@ blocker for each failed build. The HTML file works offline.
 | Owner | Responsibility |
 | --- | --- |
 | `lu-assets` | Foundational readers, writers and file format data. |
-| COP2 | Plain and optimized conversion, client resources, materials, LOD assembly, splitting, export, readback, HSR, lighting, UGC rendering, collision, diagnostics and CLI. |
-| LU Studio | Artist workflow, source retention, project paths, stable LOTs, database edits, reimport and deployment. |
+| COP2 | Plain and optimized conversion, client resources, materials, LOD assembly, splitting, export, readback, HSR, lighting, UGC rendering, diagnostics and CLI. |
+| LU Studio | Collision authoring, artist workflow, source retention, project paths, stable LOTs, database edits, reimport and deployment. |
 | LU Renderer | Real-time preview of the exported game assets. |
 
 Callers supply the resolved client resources. For mod projects this means the assembled base client plus the
@@ -118,8 +114,8 @@ Darkflame's experimental UGC implementation is a read-only reference. No change 
 
 1. Resolve parts, transforms, subparts and materials once. Retain source identities across LODs. Diagnose missing
    parts and unsupported data before publishing output.
-2. Build plain geometry per LOD. Preserve the common model origin for rendering and collision. Keep opaque and
-   transparent surfaces separate. Derive collision independently of visual face removal.
+2. Build plain geometry per LOD. Preserve the common model origin for rendering. Keep opaque and
+   transparent surfaces separate.
 3. When optimization is enabled, apply deterministic color variation, classify hidden faces, filter geometry,
    bake ambient occlusion and glow, then compose the final vertex attributes. Keep the unbaked source available.
 4. Split for both 16-bit vertex and triangle counts after processing. Read the NIF back and verify completeness.
@@ -168,7 +164,7 @@ Keep the general inventory item renderer deferred.
 | HSR | Inspect masks for a closed cavity, an open box, a bent passage, a narrow slit and a transparent enclosure. Check visible surfaces before comparing reduction. |
 | Lighting | Compare unlit, ordinary glow and SuperEmissive Glow on an emitter, nearby opaque receiver, occluded receiver and transparent piece. Inspect vertex data and verify in game. |
 | UGC renders | Compare the same models to reference images for all three presets on both platforms. |
-| Collision and tuning | Prove collision with an opening in game. Measure time and peak memory before adding a vertex pre-pass. |
+| Tuning | Measure time and peak memory before adding a vertex pre-pass. |
 
 ## Decisions · 2026-12-19
 
@@ -180,9 +176,9 @@ Christopher on decal support
 
 Christopher on [Phase 3](DEVELOPMENT.md#phase-3) source names and model compatibility
 
-> Cop2's output should go in the same folder as its it input, by default. So you give it an lxfml, and the nif/hkx/comparisons/icon go in the same folder as the source lxfml for example. This is how LU generally works as well. We should also support explicit per-file output destinations.
+> Cop2's output should go in the same folder as its it input, by default.
 
-> The rendered icons, hkx files, and NIFs should all match the same file name as the original lxf or lxfml. That's LU's convention. We change the file extension, obviously.
+> We should also support explicit per-file output destinations.
 
 > We should support both lxfml and lxf (lxf is lxfml but zipped).
 
@@ -237,7 +233,3 @@ Christopher on repository visibility, implementation and testing
 > Use the NUC for Linux testing.
 
 > You can make routine decisions and commit as you go.
-
-Christopher on collision priority
-
-> HKX is good to have, but let's not get blocked on it if there are issues.

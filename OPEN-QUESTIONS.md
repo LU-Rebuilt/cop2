@@ -16,19 +16,18 @@ These items are unresolved. The [development plan](DEVELOPMENT.md) identifies th
 | Tracing | Offsets, density per square LU unit, path count, bounce limit, seed and quality presets | Validate Embree 4 portability and deployment. Compare SDK fixtures, memory and visible losses. |
 | Lighting | Exact RGB and alpha encoding for emitters and receivers, material controls, smoothing and optional full lighting | Inspect shader 19 and native client output. Check unlit, ordinary and SuperEmissive modes with and without bloom. |
 | UGC | Standalone NIF fallback for lost Glow data, transparent layer handling, asset-space pose and DDS encoding | Compare integrated and standalone renders against all pinned presets. Inspect alpha, compression, mip levels and actual client loading. |
-| Physics | Which collision representations and packfile versions work for the target client and server? | Prove authored collision switches independently of the model. Check MOPP data, list bounds and filter settings. |
 | Release | Numeric tolerances, CPU and memory targets, image comparison rules and deterministic output guarantees | Establish the baseline on both platforms before assigning thresholds. |
 
 ## CLI examples
 
-These examples are implemented in the [development CLI](CLI.md). The collision example requires an HKX-enabled build.
+These examples are implemented in the [development CLI](CLI.md).
 The complete build example keeps the UGC preset explicit. The settings file can provide the client root.
 
 ```text
 cop2 inspect Dragon.lxf --client ./Client
 cop2 build Dragon.lxf --client ./Client --output Dragon.nif
 cop2 build Dragon.lxf --client ./Client --output Dragon.nif --optimize
-cop2 build Dragon.lxf --config project.toml --output Dragon.nif --optimize --collision Dragon.hkx --icon Dragon.png --preset brickbuild --report result.json
+cop2 build Dragon.lxf --config project.toml --output Dragon.nif --optimize --icon Dragon.png --preset brickbuild --report result.json
 cop2 render Car.nif --preset car --output Car.png
 cop2 render Rocket.nif --preset rocket --output Rocket.dds
 ```
