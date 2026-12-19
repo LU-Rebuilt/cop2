@@ -1,0 +1,55 @@
+# Package only the CLI and its dependencies. Subprojects also register
+# unrelated headers, CMake exports and examples with the default install.
+include(FetchContent)
+install(TARGETS cop2 RUNTIME DESTINATION bin COMPONENT COP2Runtime)
+install(FILES LICENSE NOTICES.md tests/fixtures/paired.lxfml
+    DESTINATION share/cop2 COMPONENT COP2Runtime)
+
+function(cop2_notices dependency)
+    FetchContent_GetProperties(${dependency} SOURCE_DIR source)
+    if(NOT source)
+        message(FATAL_ERROR "No source directory for ${dependency} notices")
+    endif()
+    foreach(file IN LISTS ARGN)
+        install(FILES "${source}/${file}" DESTINATION "share/cop2/${dependency}"
+            COMPONENT COP2Runtime)
+    endforeach()
+endfunction()
+cop2_notices(lu_assets LICENSE THIRD_PARTY_NOTICES)
+cop2_notices(json LICENSE.MIT)
+cop2_notices(tomlplusplus LICENSE)
+if(TARGET meshoptimizer)
+    cop2_notices(meshoptimizer LICENSE.md)
+endif()
+if(COP2_TRACING)
+    cop2_notices(embree LICENSE.txt third-party-programs.txt)
+endif()
+if(LU_BRICK_COLLISION)
+    cop2_notices(pugixml LICENSE.md)
+endif()
+if(TARGET zlibstatic)
+    cop2_notices(zlib LICENSE)
+endif()
+if(MSVC)
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION bin)
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT COP2Runtime)
+    include(InstallRequiredSystemLibraries)
+endif()
+
+if(WIN32)
+    set(CPACK_GENERATOR ZIP)
+else()
+    set(CPACK_GENERATOR TGZ)
+endif()
+set(CPACK_PACKAGE_VENDOR "LU-Rebuilt")
+set(CPACK_PACKAGE_DIRECTORY "${PROJECT_BINARY_DIR}/packages")
+set(CPACK_PACKAGE_FILE_NAME "cop2-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
+set(CPACK_PACKAGE_CHECKSUM SHA256)
+set(CPACK_INSTALL_CMAKE_PROJECTS "${PROJECT_BINARY_DIR};cop2;COP2Runtime;/")
+set(CPACK_POST_BUILD_SCRIPTS "${PROJECT_SOURCE_DIR}/tools/package-check.cmake")
+include(CPack)
+
+# Unlike CPack's generic package target this doesn't require building tests.
+add_custom_target(cop2_package
+    COMMAND "${CMAKE_CPACK_COMMAND}" --config "${PROJECT_BINARY_DIR}/CPackConfig.cmake" -C "$<CONFIG>"
+    DEPENDS cop2 VERBATIM USES_TERMINAL)

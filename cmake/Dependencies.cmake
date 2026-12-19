@@ -11,8 +11,6 @@ FetchContent_MakeAvailable(json tomlplusplus)
 add_library(cop2_headers INTERFACE)
 target_include_directories(cop2_headers SYSTEM INTERFACE
     "${json_SOURCE_DIR}/single_include" "${tomlplusplus_SOURCE_DIR}")
-install(FILES "${json_SOURCE_DIR}/LICENSE.MIT" DESTINATION share/cop2/json)
-install(FILES "${tomlplusplus_SOURCE_DIR}/LICENSE" DESTINATION share/cop2/tomlplusplus)
 
 option(COP2_TRACING "Enable CPU tracing" ON)
 if(COP2_TRACING)
