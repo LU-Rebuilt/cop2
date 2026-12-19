@@ -50,7 +50,7 @@ void read_config(Options& o) {
             o.automatic_ground=value=="auto";
         } else if (name == "ground" && node.is_number()) {
             o.visibility.ground = static_cast<float>(*node.value<double>());
-        } else if ((name == "visibility_boxes" || name == "collision_boxes") && node.is_array()) {
+        } else if (name == "visibility_boxes" && node.is_array()) {
             for(auto& row:*node.as_array()) {
                 if(!row.is_array() || row.as_array()->size()!=6)
                     throw std::invalid_argument("box needs min XYZ and max XYZ");
@@ -60,11 +60,7 @@ void read_config(Options& o) {
                     if(!n) throw std::invalid_argument("invalid box coordinate");
                     (i<3?b.lo:b.hi)[i%3]=static_cast<float>(*n);
                 }
-                if(name=="collision_boxes") o.collision_boxes.push_back(b);
-                else o.visibility.protected_spaces.push_back(b);
-            }
-            if(name=="collision_boxes" && o.collision_boxes.empty()) {
-                throw std::invalid_argument("empty collision_boxes");
+                o.visibility.protected_spaces.push_back(b);
             }
         } else if (name == "client" && node.is_string()) {
             o.client = o.config.parent_path() / fs::u8path(node.as_string()->get());
@@ -121,7 +117,7 @@ Options parse_options(int argc, char** argv) {
         if (key == "--super-emissive") { o.lighting=o.light.super_emissive=true; continue; }
         if (key == "--hsr") { o.hsr = true; continue; }
         if (key == "--materials") { o.materials = true; continue; }
-        const bool optional=key=="--report" || key=="--icon" || key=="--mask" || key=="--collision" || key=="--comparison";
+        const bool optional=key=="--report" || key=="--icon" || key=="--mask" || key=="--comparison";
         if (optional && (i+1==argc || std::string_view(argv[i+1]).starts_with("--"))) continue;
         if (++i >= argc || std::string_view(argv[i]).starts_with("--") || !argv[i][0])
             throw std::invalid_argument("missing value for " + key);
@@ -136,7 +132,6 @@ Options parse_options(int argc, char** argv) {
         else if (key == "--comparison") o.comparison = path;
         else if (key == "--preset") o.preset = argv[i];
         else if (key == "--mask") o.mask = path;
-        else if (key == "--collision") o.collision = path;
         else throw std::invalid_argument("unknown option: " + key);
     }
     if (!o.config.empty()) read_config(o);
@@ -160,7 +155,6 @@ Options parse_options(int argc, char** argv) {
     if(seen.contains("--report")) derive(o.report,".report.json");
     if(seen.contains("--icon")) derive(o.icon,".dds");
     if(seen.contains("--mask")) derive(o.mask,".mask.json");
-    if(seen.contains("--collision")) derive(o.collision,".hkx");
     if(seen.contains("--comparison")) {
         derive(o.comparison,".comparison.png");
         auto ext=o.comparison.extension().string();
@@ -182,14 +176,8 @@ Options parse_options(int argc, char** argv) {
         throw std::invalid_argument("inspect uses --report, not --output");
     if (o.command == "build" && o.client.empty())
         throw std::invalid_argument("build requires --client");
-    if (!o.collision.empty()) {
-#ifndef COP2_COLLISION
-        throw std::invalid_argument("collision support requires -DLU_BRICK_COLLISION=ON");
-#endif
-        if (o.command != "build") throw std::invalid_argument("collision requires build");
-    }
     std::set<fs::path> planned;
-    for (const auto& p : {o.report, o.output, o.collision, o.mask,
+    for (const auto& p : {o.report, o.output, o.mask,
                           o.command=="render"?fs::path{}:o.icon, o.comparison}) {
         if(p.empty()) continue;
         auto name=fs::weakly_canonical(fs::absolute(p)).native();
@@ -200,7 +188,6 @@ Options parse_options(int argc, char** argv) {
     }
     o.operation=o.command=="inspect"?Operation::Inspect:o.command=="render"?Operation::Render:
                 o.command=="convert"?Operation::Convert:Operation::Build;
-    o.include_collision=!o.collision.empty();
     o.include_mask=!o.mask.empty();
     if(!o.icon.empty()) {
         auto ext=o.icon.extension().string();

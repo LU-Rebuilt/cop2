@@ -22,11 +22,11 @@ with tempfile.TemporaryDirectory() as tmp:
         if not fails:
             return json.loads(p.stdout)
 
-    run("--collision", "--icon", "--report", "--hsr", "--mask")
-    for suffix in (".nif", ".hkx", ".dds", ".report.json", ".mask.json"):
+    run("--icon", "--report", "--hsr", "--mask")
+    for suffix in (".nif", ".dds", ".report.json", ".mask.json"):
         assert (root/("Brick.v2"+suffix)).stat().st_size
-    run("--output-dir", dest, "--icon", "test.png", "--report", "--collision", "custom.hkx")
-    for f in (dest/"Brick.v2.nif", dest/"Brick.v2.report.json", root/"test.png", root/"custom.hkx"):
+    run("--output-dir", dest, "--icon", "test.png", "--report")
+    for f in (dest/"Brick.v2.nif", dest/"Brick.v2.report.json", root/"test.png"):
         assert f.stat().st_size
     run("--output", "custom.nif", "--report", "custom.nif", fails=True)
     run("--output", "custom.nif", "--report", "CUSTOM.nif", fails=True)

@@ -71,30 +71,14 @@ with tempfile.TemporaryDirectory(prefix="cop2-tests-") as tmp:
         assert proc.returncode == 130 and not stdout and b"canceled" in stderr, (proc.returncode, stderr)
         assert out.read_bytes() == reference[0]
     assert not list(d.glob(".cop2-*"))
-    if "Experimental:" in subprocess.check_output([exe, "--help"], text=True):
-        hkx = d / "model.hkx"
-        variants = set()
-        for spec in ("# mesh", "collision_boxes=[[-3,0,-1,3,5,1]]",
-                     "collision_boxes=[[-3,0,-1,-2,5,1],[2,0,-1,3,5,1]]"):
-            cfg.write_text(spec)
-            call(*build, "--collision", hkx)
-            variants.add(hkx.read_bytes())
-            assert out.read_bytes() == reference[0]
-        assert len(variants) == 3
-        cfg.write_text("collision_boxes=[[0,0,0,0,1,1]]")
-        call(*build, "--collision", hkx, error="HKX")
-        assert hkx.read_bytes() in variants and out.read_bytes() == reference[0]
     # A numeric ground equal to the computed bottom must classify every LOD
-    # identically. The collision builder always receives the untouched model.
-    ground_hkx = ["--collision", hkx] if "Experimental:" in subprocess.check_output([exe, "--help"], text=True) else []
+    # identically.
     cfg.write_text('threads=2\nground="off"\n')
-    plain_ground = call(*build, *ground_hkx)
-    before = hkx.read_bytes() if ground_hkx else None
+    plain_ground = call(*build)
     assert out.read_bytes() == reference[0] and "groundHeight" not in plain_ground
     cfg.write_text('threads=2\nground="auto"\n')
-    auto = call(*build, *ground_hkx)
+    auto = call(*build)
     assert auto["groundHeight"] == auto["lods"][0]["min"][1]
-    assert not ground_hkx or hkx.read_bytes() == before
     auto_files = mask.read_bytes(), out.read_bytes()
     cfg.write_text(f'threads=2\nground={auto["groundHeight"]}\n')
     call(*build)

@@ -29,8 +29,6 @@ The paths below are relative to this file in a packaged installation.
   include its MIT license in `meshoptimizer/LICENSE.md`.
 - CPU tracing builds include Intel Embree under Apache-2.0.
   See `embree/LICENSE.txt` and `embree/third-party-programs.txt`.
-- Collision builds use pugixml by Arseny Kapoulkine and contributors under
-  the MIT license in `pugixml/LICENSE.md`.
 - Windows MSVC builds may include Microsoft Visual C++ runtime components
   under Microsoft's Visual Studio redistribution terms.
 

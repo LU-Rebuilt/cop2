@@ -52,7 +52,7 @@ void run(cop2::Options o) {
     cop2::Outputs outputs(modular?o.client:o.source,o.replace);
     namespace fs=std::filesystem;
     auto protect=[&](const fs::path& dependency) {
-        for(const auto& p:{o.output,o.icon,o.mask,o.report,o.collision,o.comparison})
+        for(const auto& p:{o.output,o.icon,o.mask,o.report,o.comparison})
             if(!p.empty() && fs::exists(p) && fs::equivalent(p,dependency))
                 throw std::invalid_argument("output would overwrite a source dependency");
     };
@@ -122,11 +122,6 @@ void run(cop2::Options o) {
         auto text=masks.dump();
         outputs.stage(o.mask,{reinterpret_cast<const std::uint8_t*>(text.data()),text.size()});
     }
-    if(o.include_collision) {
-        for(auto& b:o.collision_boxes) result["collisionBoxes"].push_back({b.lo,b.hi});
-        result["collisionBytes"]=job.collision.size();
-        outputs.stage(o.collision,job.collision);
-    }
     if(!job.image.empty()) {
         outputs.stage(o.icon,job.image);
         result["image"]={{"preset",job.image_preset},{"resolution",o.resolution},{"samples",o.samples},
@@ -187,9 +182,6 @@ int main(int argc, char** argv) {
                      "Comparison: --optimize --comparison [SHEET.png]\n"
                      "Processing: --optimize or individual --materials --hsr --bake [--super-emissive]\n"
                      "Visibility: --hsr [--mask [FILE.json]]\n"
-#endif
-#ifdef COP2_COLLISION
-                     "Experimental: --collision [FILE.hkx] (LOD0 mesh or configured collision_boxes)\n"
 #endif
                      ;
         return 0;

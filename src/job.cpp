@@ -6,9 +6,6 @@
 #ifdef COP2_GPU
 #include "gpu/backend.h"
 #endif
-#ifdef COP2_COLLISION
-#include "lu/brick/collision.h"
-#endif
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -40,23 +37,6 @@ std::vector<Geometry> describe(const Model& model) {
     }
     return out;
 }
-
-#ifdef COP2_COLLISION
-void collision(const Request& o,const Model& model,Result& result) {
-    std::vector<CollisionBox> boxes;
-    for(auto& b:o.collision_boxes) {
-        auto& shape=boxes.emplace_back();
-        for(int axis=0;axis<3;++axis) {
-            shape.center[axis]=b.lo[axis]*.5f+b.hi[axis]*.5f;
-            shape.half_extents[axis]=b.hi[axis]*.5f-b.lo[axis]*.5f;
-        }
-    }
-    result.collision=boxes.empty()?write_collision(model):write_boxes(boxes);
-    result.warnings.emplace_back(boxes.empty()?
-        "Experimental fixed LOD0 mesh without MOPP. Native collision unverified.":
-        "Experimental authored box compound. Native collision unverified.");
-}
-#endif
 }
 
 Result run_job(const Request& request,std::span<const std::uint8_t> input,ResourceCache* cache) {
@@ -68,7 +48,7 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     if(o.operation==Operation::Convert && !o.ldraw)
         throw std::invalid_argument("convert expects an LDraw model");
     if(build && o.client.empty()) throw std::invalid_argument("build requires client");
-    if(!build && (o.hsr||o.lighting||o.materials||o.include_collision))
+    if(!build && (o.hsr||o.lighting||o.materials))
         throw std::invalid_argument("processing requires build");
     if(o.include_mask&&!o.hsr) throw std::invalid_argument("mask requires HSR");
     if(o.include_comparison && !o.hsr) throw std::invalid_argument("comparison requires --optimize or --hsr");
@@ -76,9 +56,6 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     if(o.operation==Operation::Inspect && o.image!=Image::None) throw std::invalid_argument("inspect cannot render");
 #ifndef COP2_TRACING
     if(o.hsr||o.lighting||o.image!=Image::None) throw std::invalid_argument("job requires COP2_TRACING");
-#endif
-#ifndef COP2_COLLISION
-    if(o.include_collision) throw std::invalid_argument("collision support requires LU_BRICK_COLLISION");
 #endif
     if(!o.assembly_part_lots.empty() && o.operation!=Operation::Render)
         throw std::invalid_argument("modules require render");
@@ -160,9 +137,6 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
         }
         result.original=describe(model);
     });
-#ifdef COP2_COLLISION
-    if(o.include_collision) stage("collision",[&]{ collision(o,model,result); });
-#endif
     if(o.materials) stage("materials",[&]{ apply_materials(model,o.settings); });
     result.warnings.insert(result.warnings.end(),model.warnings.begin(),model.warnings.end());
     if(!build) return result;

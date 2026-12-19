@@ -7,7 +7,7 @@ It does not install the result, assign a LOT, change a database or manage source
 ## First build
 
 By default `cop2 build Dragon.v2.lxf --client ./Client` writes `Dragon.v2.nif` beside the source.
-Add `--collision`, `--icon`, `--report` or `--hsr --mask` for the matching `.hkx`, `.dds`,
+Add `--icon`, `--report` or `--hsr --mask` for the matching `.dds`,
 `.report.json` or `.mask.json`. Use `--output-dir DIR` to redirect derived files to an existing
 directory. Override any individual destination with `--output PATH` for the main artifact or
 a path after its flag, such as `--icon ./images/Dragon.png`. Explicit relative paths resolve
@@ -94,17 +94,14 @@ a project modifies the standard IDs. Studio owns those records, the LOT and the 
 ### What to enable
 
 - `--optimize` applies materials, HSR, vertex lighting and opaque mesh reordering. Use `--materials`,
-  `--hsr` and `--bake` independently to isolate a change. The collision builder always receives the
-  original geometry. A mask is JSON indexed by LOD, original mesh, then original triangle. 1 means removed.
+  `--hsr` and `--bake` independently to isolate a change.
+  A mask is JSON indexed by LOD, original mesh, then original triangle. 1 means removed.
 - `--super-emissive` enables lighting and writes shader 19 on opaque meshes with emitted or received
   light. Use with `--optimize` for the full pipeline. Ordinary glow retains shader 72.
 - `--icon` during build preserves the separate linear glow attribute. `render` takes a trusted static LU
   NIF and uses its highest detail. Serialized models can lose that attribute. Texture layers and animated
   assets are outside this preview path. Choose BrickBuild (default), Car or Rocket. Output is straight-alpha
   PNG or single-level BC3/DXT5 DDS. Item inventory rendering is deferred.
-- `--collision prop.hkx` in a collision-enabled build exports an **experimental** fixed LOD0 mesh
-  without MOPP acceleration. Set `collision_boxes` to replace that shape with an authored compound.
-  Use one to 256 axis-aligned boxes. Verify response in the target client and server before deployment.
 
 ## CPU and GPU selection
 
@@ -145,7 +142,6 @@ paths = 16
 bounces = 8
 ground = "off" # "auto" or a numeric elevation also works
 # visibility_boxes = [[-1, 0, -1, 1, 3, 1]]
-# collision_boxes = [[-3, 0, -1, -2, 5, 1], [2, 0, -1, 3, 5, 1]]
 ao_samples = 64
 ao_distance = 5
 glow_strength = 3
