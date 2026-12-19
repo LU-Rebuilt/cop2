@@ -4,7 +4,7 @@ These items are unresolved. The [development plan](DEVELOPMENT.md) identifies th
 
 | Before | Decision needed | Evidence to collect |
 | --- | --- | --- |
-| GPU backend | Which GPU API, devices and runtime packaging meet the headless Windows and Linux requirements? | Prototype batched Vulkan ray queries first. Compare setup, transfer, tracing, memory and output against Embree on available devices. |
+| GPU portability | Which additional devices and drivers can we support? | Run the Vulkan suite on ray-query-capable Linux hardware and additional vendors. Check memory pressure, device choice, fallback and output against Embree. |
 | Automatic selection | When does GPU work repay initialization and transfer costs? | Benchmark cold and warm runs at multiple model sizes. Keep proposed speed targets provisional until measured. |
 | Code reuse | What can be reused directly and what needs an independent implementation? | Source provenance, licenses, notices and upstream contribution expectations. Keep the project buildable from public dependencies. |
 | Plain CLI | Final public API, flag names, TOML keys, JSON report version, job exit codes, overwrite policy and resource caps | Run the same job manually and from an unattended worker. Exercise cancellation and invalid archives. |

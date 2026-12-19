@@ -7,10 +7,11 @@ Updated 19 December 2026. [Plan](DEVELOPMENT.md) · [Design](DESIGN.md) · [Pend
 The CLI and standalone lu::brick target read LXF and LXFML, resolve client resources and build plain NIFs
 with independent typed readback. They use the XML, geometry and NIF code from the pinned
 [lu-assets source](https://github.com/LU-Rebuilt/lu-assets/tree/d679049653cf2acceb232dc822f63aaf36fbbbb2).
-The dependency is isolated from the artist's working checkout. The current lu::brick target stays
-inside COP2. [Phase 2](DEVELOPMENT.md#phase-2) will consolidate the library interface, add GPU support
-and automatic ground placement, and benchmark optimizations. The current numeric ground option can miss
-downward contact rays after origin bias.
+The dependency is isolated from the artist's working checkout. COP2 0.2.0 keeps lu::brick inside
+the repository. Plain and optimized jobs share [cop2::run_job](include/cop2/job.h). The CLI owns
+files and publication. Optional Vulkan tracing accelerates HSR and lighting. Automatic ground uses
+the transformed LOD0 minimum for every LOD and blocks biased downward contact rays. Ground defaults
+to off. See the [Phase 2 plan](DEVELOPMENT.md#phase-2) and [CLI guide](CLI.md).
 
 | Stage | Status and next proof |
 | --- | --- |
@@ -26,7 +27,91 @@ downward contact rays after origin bias.
 | 8. Release | Development ZIP and TGZ built, extracted, smoke-tested and verified on x86-64. |
 | HKX | Fixed LOD0 mesh and authored box compounds passed readback and aperture tests on all three compilers. No MOPP acceleration. Native checks still pending. |
 
-## Evidence
+## Phase 2 results, 19 December 2026
+
+### Replay
+
+Used the Windows Release CLI from `5e81de0` and 0.2.0 against the same assembled client, without
+a separate palette baseline. Each job starts a fresh process, including device startup, validation
+and publication. OS caches may be warm. Optimized jobs write the NIF, original-order masks and 128 px
+icon. Default seed, ground off, automatic workers and automatic backend unless specified. Timing
+varies with machine load. These observations are development measurements, not performance targets.
+
+| Optimized example | Baseline ms | 0.2.0 ms | Selected tracing |
+| --- | ---: | ---: | --- |
+| Bench | 514 | 594 | CPU |
+| Three bricks | 587 | 617 | CPU |
+| Plant archive | 824 | 594 | CPU |
+| Micro car | 337 | 467 | CPU |
+| Rocket, normalized | 1308 | 1040 | RTX 4080 |
+| Mixed materials with SuperEmissive Glow | 639 | 619 | CPU |
+| Dragon Sculpture | 17332 | 1571 | RTX 4080 |
+
+Dragon plain export took 497 → 545 ms. Optimized wall time improved about 11× with automatic
+selection. Process peak resident memory rose from 164 to 358 MB, excluding separate device memory.
+HSR took 991 ms including 266 ms of device startup. LOD0 upload, acceleration build, dispatch and
+readback took 13.9, 9.4, 92.9 and 3.6 ms respectively. Lighting across all LODs took 72 ms.
+Four CPU workers with automatic device selection took 1.38 s. Smaller models can regress because
+the new exterior check has a fixed cost. The provisional crossover is described in [CLI.md](CLI.md).
+
+### CPU work
+
+In three paired Windows Dragon replays with automatic workers and CPU tracing, baseline times
+were 20.06, 20.32 and 20.79 s. New times were 19.39, 19.77 and 20.01 s. The median improved
+2.7%. An independent four-worker run regressed from 94.46 to 115.87 s. Load was uncontrolled.
+There is no consistent CPU speedup across these settings.
+The last segment of an unprotected path only needs an occlusion query. AO can also skip hit
+attributes without emitters. The seven CPU cases gave byte-identical artifacts immediately before
+and after those shortcuts. The CPU reuses its acceleration structure for exterior protection.
+An AVX2 trial finished in 16.10 s but changed masks, so the default instruction set stayed unchanged.
+
+- Dragon LOD0 at four workers took 49 ms to build its scene. Vertex probes took 50 ms for 567,957
+  distinct in-mesh indices and flagged 33,012 candidate faces. Edge probes took 81 ms for 1,062,727
+  pairs and flagged 27,232. At least 94% of baseline LOD0 rays went to fully removed faces. Early
+  retention cannot eliminate that work. Kept both experiments in the optional `cpu_study` target.
+- In a 1,024-copy tiled test, instancing reduced setup from 12.85 to 0.96 ms. A million vertical
+  queries took 65.59 vs 63.70 ms with 284,293 hits each. This isolated setup result does not
+  establish a benefit for assembled, filtered models. Production still traces expanded geometry.
+- Median assembly time over 11 alternating uncached and cached imports fell from 7.64 to 5.82 ms
+  for three bricks, 6.07 to 4.36 ms for the bench and 77.99 to 74.35 ms for Dragon. The caller owns
+  the cache. Tests cover replacement of the palette and primitive data.
+
+### Fidelity and coverage
+
+All 14 plain outputs matched baseline bytes. Worker counts 4 and automatic produced identical NIF,
+mask and PNG bytes within the final Windows run. All seven optimized silhouettes matched the baseline
+at alpha 128. GPU floating-point intersections and sampling can change individual decisions.
+Dragon kept 1,268 / 1,310 / 1,098 additional faces and removed 511 / 478 / 362 others relative to
+baseline. Final triangle counts were 111,275 / 83,047 / 53,393. Mean absolute RGBA change was
+0.14 on a 0–255 scale. The largest mean across the seven icons was 0.22 for Rocket.
+
+The independent `measure_visibility` check traces 32 spherical views at 193 × 193 for each LOD.
+Across 5,860,809 front-facing opaque hits, 245 previously missing samples were recovered and no
+new misses were detected. Both versions missed 43 samples (Rocket 7, Car 24, Dragon 12).
+These are ray counts, not distinct triangles. Finite testing cannot rule out holes in other views.
+
+Compared the final NIFs rendered on Windows and Linux against the pinned Squareville images from
+the Toolbox reference set below. Same alpha threshold and premultiplied RGB metric as Phase 1.
+
+| Preset | LOD0 COP2 / Toolbox | Intersection over union | RGB error Windows / Linux |
+| --- | ---: | ---: | ---: |
+| BrickBuild | 647 / 672 | 99.53% | 0.977 / 0.977 |
+| Car | 2065 / 1999 | 95.52% | 15.793 / 15.795 |
+| Rocket | 9110 / 8944 | 99.35% | 2.484 / 2.484 |
+
+Windows MSVC passed 18 Vulkan tests, 17 CPU tests and 10 tracing-disabled tests. Linux GCC passed
+17 tests and skipped the hardware test on the NUC. Linux Clang passed all 17 CPU tests. The Intel
+GPU lacked the required ray queries. Automatic CPU fallback and explicit GPU failure worked.
+The NUC completed the four-worker Dragon in 109.96 s at 248 MB with 110,986 / 82,708 / 53,126
+triangles, matching the Windows CPU counts. Only Windows RTX 4080 ran the hardware tracing tests.
+Those cover masks, ground, protected volumes, lighting, cancellation and limited memory.
+
+Both CPU and Vulkan packages on each OS passed extraction, smoke, optimized integration, collision
+and backend checks. All four SHA-256 files verified. Development packages are local. Client data
+and reference artifacts stay outside Git. Use `tools/benchmark.py`, `tools/compare.py`,
+`tools/test-optimized.py` and `tools/test-backend.py` for private replays.
+
+## Phase 1 evidence
 
 Four CTest cases passed on MSVC 19.43, GCC 11.4 and Clang 23 on x86-64. The tests cover a synthetic
 multi-part model with decoration slots, no parts, malformed XML and a missing file. Windows used Ninja
@@ -116,7 +201,13 @@ HKX while keeping the NIF unchanged. Verify client and server collision separate
 Studio reimport, per-platform production limits and validation against untrusted uploads remain open.
 The optional vertex pre-pass and general inventory renders remain deferred.
 
-## Working agreement
+## Evidence and limits
+
+The measurements above use local trusted inputs. See the [reference audit](REFERENCE-AUDIT.md),
+[synthetic tests](tests) and [replay tools](tools). Hardware coverage is limited to the devices
+listed above. Native game, server collision and untrusted asset handling remain unverified.
+
+### Working agreement
 
 Keep this repository private during development. Work in tested increments and update the tracker with
 evidence and remaining work. Make routine implementation decisions independently. Keep open design choices

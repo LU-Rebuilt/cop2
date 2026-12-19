@@ -8,8 +8,8 @@ HKX is an essential independent delivery. Its failures never block the visual pi
 ## Phase 2
 
 Architecture, performance and validation · agreed 19 December 2026.
-The [design](DESIGN.md) owns behavior. The [decision backlog](OPEN-QUESTIONS.md) tracks the GPU API,
-device selection and performance targets. The implementation baseline is `5e81de0`.
+The [design](DESIGN.md) owns behavior. The [decision backlog](OPEN-QUESTIONS.md) tracks additional
+hardware coverage, device selection and performance targets. The implementation baseline is `5e81de0`.
 
 1. **Freeze the comparison set.** Replay plain and optimized jobs for the bench, Dragon, small archives,
    Car and Rocket. Include mixed transparent, glowing and metallic parts and synthetic HSR regressions.

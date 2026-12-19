@@ -38,6 +38,7 @@ a display, GPU, Blender, Python runtime, Qt, bgfx, database or running game. Kee
 ### Phase 2 backend selection
 
 Support `auto`, `cpu` and `gpu` for HSR and lighting. Embree is the headless CPU reference.
+Use Vulkan 1.2 hardware ray queries for the optional GPU build. Load the driver dynamically.
 Batch GPU work inside COP2. Keep sampling identities, masks, material rules, ground behavior and
 cancellation consistent. Auto may choose CPU when GPU support, capacity or measured benefit is absent.
 Report the actual backend per pass and any fallback reason. An explicit GPU request must diagnose
@@ -122,6 +123,11 @@ square LU unit. Keep interior sampling independent of the path direction sequenc
   Test escape before exhausting the bounce budget. A visibility volume counts only before the next hit.
 - Retain the original face immediately on any escape. Mark it removable only if every tested path fails to
   escape. This is a finite sampling result. Favor retention when the input or classification is uncertain.
+- Protect the exterior in self-occluding jobs. After CPU or GPU tracing, use Embree to check first
+  front-facing hits from the 26 nonzero axis and diagonal directions. The 256 × 256 grid is twice
+  the standard UGC width per side. Retain hit faces and faces with at least two vertex indices
+  marked by direct hits in that mesh. Do this once, without recursively expanding the set. Exclude
+  views from below an enabled ground plane and hits at or below it. This check only restores faces.
 - Return a mask in original face order before filtering. Preserve surviving attributes and provenance.
   Ray tracing needs no UV unwrap, intermediate texture, lightmap readback or brightness threshold.
 - Ground is off by default. Automatic mode uses the minimum Y of referenced vertices in the complete
