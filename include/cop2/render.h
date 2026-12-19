@@ -8,6 +8,8 @@ struct CameraOverride {
     float lens_mm{};
 };
 
+CameraOverride modular_rocket_camera();
+
 // Render the highest-detail model into top-down straight-alpha sRGB RGBA8.
 // framing_scale >= 1 adds padding by moving the camera back with the same lens.
 std::vector<std::uint8_t> render(const lu::brick::Lod& lod, const Settings& settings,

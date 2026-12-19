@@ -184,6 +184,15 @@ static std::vector<std::uint8_t> beauty(const Lod& lod, const Settings& settings
     });
     return rgba;
 }
+CameraOverride modular_rocket_camera() {
+    auto camera=rig_for("Rocket").camera;
+    // Roll the camera so the +Y nose points down-right like LU's part icons.
+    // Reflect up across the vertical view plane, preserving pitch and model handedness.
+    const auto side=unit(cross(camera.forward,Vec3{0,1,0}));
+    camera.up=camera.up-side*(2*dot(camera.up,side));
+    return camera;
+}
+
 std::vector<std::uint8_t> render(const Lod& lod,const Settings& settings,std::string_view preset,
         unsigned resolution,unsigned samples,float framing_scale,const CameraOverride* camera) {
     const auto rig=rig_for(preset);

@@ -115,6 +115,7 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
             result.module_assets.push_back(assembly.database);
             for(const auto& part:assembly.parts) result.module_assets.push_back(part.asset);
             o.preset=assembly.build_type==3?"Rocket":"Car";
+            if(assembly.build_type==3 && !o.camera) o.camera=modular_rocket_camera();
             lod=module_geometry(assembly,o.limits,result.warnings);
         });
         image(lod);

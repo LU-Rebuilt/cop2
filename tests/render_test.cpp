@@ -66,6 +66,9 @@ int main() try {
     require(rgba==front(),"thread determinism");
     require(bench==render(lod,settings,"Car",32,8),"shared camera and sun");
     require(bench!=render(lod,settings,"Rocket",32,8),"distinct Rocket preset");
+    const auto rocket=cop2::modular_rocket_camera();
+    require(rocket.up[1]<0 && rocket.forward[2]*rocket.up[0]-rocket.forward[0]*rocket.up[2]>0,
+            "modular rocket nose must project down-right");
 
     // Face away from the sun. A grazing red surface gets a colored rim even in shadow.
     auto grazing=lod;
