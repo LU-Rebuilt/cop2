@@ -206,11 +206,6 @@ build.json intermediary.” — Christopher, 2026-12-19. lu-assets resolves the 
 and returns separate NIF instances with offsets and one placement rotation. COP2 handles only
 the icon view, including the car half-turn, and flattens the assembly for the renderer.
 
-“it bothers me greatly that they are facing the opposite way from the modular parts”
-— Christopher, 2026-12-19. Assembled rockets use a camera roll that points the nose
-down-right like the inventory parts. Explicit cameras and the standalone Rocket preset
-keep their original orientation.
-
 ### Comparison sheet
 
 The optional `--comparison` diagnostic produces a single 1536 × 512 PNG. Place three 512 × 512
