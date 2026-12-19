@@ -1,6 +1,6 @@
 #pragma once
 #include "lu/brick/model.h"
-#include "cop2/process.h"
+#include "cop2/visibility.h"
 #include <filesystem>
 #include <string>
 
@@ -12,7 +12,9 @@ struct Options {
     std::array<float,4> ranges{0,50,100,10000};
     bool replace{};
     Settings settings;
-    bool materials{};
+    bool materials{}, hsr{};
+    std::filesystem::path mask;
+    Visibility visibility;
 };
 Options parse_options(int argc, char** argv);
 }

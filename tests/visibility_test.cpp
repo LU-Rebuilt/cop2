@@ -1,0 +1,46 @@
+#include "cop2/visibility.h"
+#include "trace.h"
+#include <iostream>
+using namespace cop2;
+
+void require(bool ok,const char* message) { if(!ok) throw std::runtime_error(message); }
+int main() try {
+    Lod targets(1), walls(1);
+    auto& m=targets[0];
+    m.vertices={{{-.5f,0,-.5f}},{{0,0,.5f}},{{.5f,0,-.5f}},{{2,0,0}}};
+    m.indices={0,1,2,0,1,3};
+    auto& w=walls[0];
+    for(int i=0;i<8;++i) w.vertices.push_back({{i&1?1.f:-1.f,i&2?1.f:-1.f,i&4?1.f:-1.f}});
+    w.indices={0,1,2,1,3,2,4,5,6,5,7,6,0,2,4,4,2,6,1,3,5,3,5,7,2,3,6,3,6,7};
+    Settings s;
+    s.threads=1;
+    Visibility v;
+    v.bounces=0;
+    v.density=32;
+    auto primary=classify(targets,walls,s,v);
+    require(primary.removed==1 && primary.hidden[0][0],"primary enclosed and tip");
+    v.bounces=4;
+    require(!classify(targets,walls,s,v).removed,"bounce out bottom");
+    v.ground=-1;
+    require(classify(targets,walls,s,v).removed==1,"ground");
+    v.ground.reset();
+    w.indices.insert(w.indices.end(),{0,1,4,1,4,5});
+    auto full=classify(targets,walls,s,v);
+    require(full.removed==1 && full.points>=17 && full.rays>=16*8*5,"closed shell or density");
+    s.threads=std::min(2u,std::max(1u,std::thread::hardware_concurrency()));
+    auto repeated=targets;
+    repeated.resize(10,m);
+    for(auto& row:classify(repeated,walls,s,v).hidden) require(row==full.hidden.front(),"mask");
+    v.protected_spaces={{{-2,1.01f,-2},{2,2,2}}};
+    require(classify(targets,walls,s,v).removed==1,"box behind ceiling");
+    v.protected_spaces={{{-1,.1f,-1},{1,.9f,1}}};
+    require(!classify(targets,walls,s,v).removed,"visible interior");
+    v.protected_spaces.clear();
+    w.surface=Surface::Transparent;
+    require(!classify(targets,walls,s,v).removed,"transparent blocker");
+    w.surface=Surface::Plastic;
+    m.surface=Surface::Transparent;
+    require(!classify(targets,walls,s,v).points,"transparent target");
+    filter(targets,full);
+    require(m.indices.size()==3 && m.vertices.size()==3 && m.vertices.back().position[0]==2,"remap");
+} catch(const std::exception& e) {std::cerr<<e.what();return 1;}

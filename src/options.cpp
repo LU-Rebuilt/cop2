@@ -12,7 +12,29 @@ void read_config(Options& o) {
     const auto table = toml::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
     for (auto&& [key, node] : table) {
         const std::string name(key.str());
-        if (name == "client" && node.is_string()) {
+        if (name == "threads" || name == "paths" || name == "bounces") {
+            auto value = node.value_exact<std::int64_t>();
+            if (!value || *value < 0 || *value > UINT32_MAX) throw std::invalid_argument("invalid " + name);
+            auto& dest = name=="threads" ? o.settings.threads :
+                         name=="paths" ? o.visibility.paths : o.visibility.bounces;
+            dest = static_cast<unsigned>(*value);
+        } else if (name == "density" && node.is_number()) {
+            o.visibility.density = static_cast<float>(*node.value<double>());
+        } else if (name == "ground" && node.is_number()) {
+            o.visibility.ground = static_cast<float>(*node.value<double>());
+        } else if (name == "visibility_boxes" && node.is_array()) {
+            for(auto& row:*node.as_array()) {
+                if(!row.is_array() || row.as_array()->size()!=6)
+                    throw std::invalid_argument("box needs min XYZ and max XYZ");
+                Box b;
+                for(int i=0;i<6;++i) {
+                    auto n=row.as_array()->at(i).value<double>();
+                    if(!n) throw std::invalid_argument("invalid box coordinate");
+                    (i<3?b.lo:b.hi)[i%3]=static_cast<float>(*n);
+                }
+                o.visibility.protected_spaces.push_back(b);
+            }
+        } else if (name == "client" && node.is_string()) {
             o.client = o.config.parent_path() / fs::u8path(node.as_string()->get());
         } else if (name == "base_client" && node.is_string()) {
             o.settings.base_client = o.config.parent_path() / fs::u8path(node.as_string()->get());
@@ -54,6 +76,7 @@ Options parse_options(int argc, char** argv) {
         const std::string key(argv[i]);
         if (!seen.insert(key).second) throw std::invalid_argument("duplicate option: " + key);
         if (key == "--replace") { o.replace = true; continue; }
+        if (key == "--hsr") { o.hsr = true; continue; }
         if (key == "--materials") { o.materials = true; continue; }
         if (++i >= argc || std::string_view(argv[i]).starts_with("--"))
             throw std::invalid_argument("missing value for " + key);
@@ -62,12 +85,17 @@ Options parse_options(int argc, char** argv) {
         else if (key == "--client") client = path;
         else if (key == "--report") o.report = path;
         else if (key == "--output") o.output = path;
+        else if (key == "--mask") o.mask = path;
         else if (key == "--collision") o.collision = path;
         else throw std::invalid_argument("unknown option: " + key);
     }
     if (!o.config.empty()) read_config(o);
     if (!client.empty()) o.client = client;
-    if (o.materials && o.command != "build") throw std::invalid_argument("--materials requires build");
+    if (!o.mask.empty() && !o.hsr) throw std::invalid_argument("--mask requires HSR");
+#ifndef COP2_TRACING
+    if (o.hsr) throw std::invalid_argument("HSR requires COP2_TRACING");
+#endif
+    if ((o.materials || o.hsr) && o.command != "build") throw std::invalid_argument("processing requires build");
     if (o.command == "inspect" && !o.output.empty())
         throw std::invalid_argument("inspect uses --report, not --output");
     if (o.command == "build" && (o.client.empty() || o.output.empty()))
@@ -78,7 +106,7 @@ Options parse_options(int argc, char** argv) {
 #endif
         if (o.command != "build") throw std::invalid_argument("collision requires build");
     }
-    for (const auto& p : {o.report, o.output, o.collision}) {
+    for (const auto& p : {o.report, o.output, o.collision, o.mask}) {
         if (!p.empty() && !o.config.empty() && fs::exists(p) && fs::equivalent(p, o.config))
             throw std::invalid_argument("output would overwrite configuration");
     }

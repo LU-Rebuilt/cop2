@@ -75,6 +75,23 @@ void run(const cop2::Options& o) {
                 result["seed"] = o.settings.seed;
             }
             result["warnings"] = model.warnings;
+#ifdef COP2_TRACING
+            if (o.hsr) {
+                Json masks=Json::array();
+                for(auto& lod:model.lods) {
+                    auto mask=cop2::classify(lod,lod,o.settings,o.visibility);
+                    result["hsr"].push_back({{"points",mask.points},{"rays",mask.rays},{"removed",mask.removed},
+                        {"setupMs",mask.setup_ms},{"traceMs",mask.trace_ms}});
+                    cop2::filter(lod,mask);
+                    if(!o.mask.empty()) masks.push_back(mask.hidden);
+                }
+                if(!o.mask.empty()) {
+                    auto text=masks.dump();
+                    outputs.stage(o.mask,{reinterpret_cast<const std::uint8_t*>(text.data()),text.size()});
+                }
+                result["processed"]=geometry(model);
+            }
+#endif
             const auto nif = write_nif(model);
             result["shapes"] = nif.shapes;
             result["nifBytes"] = nif.bytes.size();
@@ -95,6 +112,9 @@ int main(int argc, char** argv) {
         std::cout << "cop2 inspect MODEL.lxf[ml] [--client DIR]\n"
                      "cop2 build MODEL.lxf[ml] --client DIR --output MODEL.nif\n"
                      "Options: --config FILE.toml --report FILE.json --replace --materials\n"
+#ifdef COP2_TRACING
+                     "Visibility: --hsr [--mask FILE.json]\n"
+#endif
 #ifdef COP2_COLLISION
                      "Experimental: --collision FILE.hkx (fixed LOD0 mesh without MOPP)\n"
 #endif
