@@ -1,0 +1,78 @@
+"""Run against a private client. Leave all outputs in a temporary directory."""
+import argparse
+import json
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+p = argparse.ArgumentParser()
+p.add_argument("exe", type=Path)
+p.add_argument("client", type=Path)
+p.add_argument("--dragon", action="store_true")
+args = p.parse_args()
+root = args.client.resolve() / "res/BrickModels/newcontent"
+exe = args.exe.resolve()
+
+
+def call(*cmd, error=None):
+    r = subprocess.run([exe, *cmd], cwd=d, capture_output=True, text=True, timeout=600)
+    if error:
+        assert r.returncode and error in r.stderr and not r.stdout, r
+        return
+    assert not r.returncode, r.stderr
+    return json.loads(r.stdout)
+
+
+with tempfile.TemporaryDirectory(prefix="cop2-tests-") as tmp:
+    d = Path(tmp)
+    out = d / "test.nif"
+    report = d / "report.json"
+    mask = d / "mask.json"
+    cfg = d / "settings.toml"
+    icon = d / "test.png"
+    src = root / "garden_picnicbench.lxfml"
+    build = ["build", src, "--client", args.client.resolve(), "--output", out,
+             "--config", cfg, "--report", report, "--replace", "--optimize", "--mask", mask]
+    for threads in (1, 2):
+        cfg.write_text(f"threads={threads}\nmax_rays=10000000\n")
+        info = call(*build, "--icon", icon)
+        assert info == json.loads(report.read_bytes())
+        assert info["resourceCrc32"]["materials.xml"] and info["peakResidentBytes"]
+        assert info["bake"][0]["rays"] and info["hsr"][0]["removed"]
+        for rows, original, current in zip(json.loads(mask.read_bytes()), info["lods"], info["processed"]):
+            assert sum(map(len, rows)) == original["triangles"]
+            assert sum(map(sum, rows)) == original["triangles"] - current["triangles"]
+        files = out.read_bytes(), mask.read_bytes(), icon.read_bytes()
+        if threads == 1:
+            reference = files
+        assert files == reference
+        print(threads, info["nifCrc32"], info["image"]["rgbaCrc32"], info["elapsedMs"], info["peakResidentBytes"])
+    call(*build)
+    assert out.read_bytes() == reference[0]
+    dds = d / "test.dds"
+    call("render", out, "--output", dds, "--preset", "Rocket")
+    assert dds.read_bytes()[84:88] == b"DXT5"
+    call(*build, "--icon", icon, "--preset", "bad", error="preset")
+    call(*build, "--icon", icon, "--report", out, error="duplicate option")
+    call(*build, "--icon", d / "other.png", "--preset", "Car")
+    cfg.write_text("max_rays=1\n")
+    call(*build, error="ray budget")
+    assert out.read_bytes() == reference[0]
+    if sys.platform == "linux":
+        cfg.write_text("threads=1\npaths=1024\nbounces=64\n")
+        proc = subprocess.Popen([exe,*build], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(.1)
+        proc.send_signal(signal.SIGINT)
+        stdout, stderr = proc.communicate(timeout=30)
+        assert proc.returncode == 130 and not stdout and b"canceled" in stderr, (proc.returncode, stderr)
+        assert out.read_bytes() == reference[0]
+    assert not list(d.glob(".cop2-*"))
+    if args.dragon:
+        cfg.write_text("threads=4\n")
+        build[1] = root / "3724_lego_dragon_sculpture.lxfml"
+        info = call(*build, "--icon", icon)
+        print("Dragon", [m["triangles"] for m in info["processed"]], info["nifCrc32"],
+              info["image"]["rgbaCrc32"], info["elapsedMs"], info["peakResidentBytes"])

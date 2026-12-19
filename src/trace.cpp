@@ -5,6 +5,7 @@
 
 namespace cop2 {
 struct Scene::Impl {
+    std::shared_ptr<std::atomic<std::uint64_t>> remaining;
     RTCDevice device{};
     RTCScene scene{};
     std::vector<const Mesh*> sources;
@@ -24,6 +25,7 @@ Scene::Scene(const Lod& meshes, const Settings& s, bool transparent) : impl(std:
     if (s.threads>std::max(1u,std::thread::hardware_concurrency()))
         throw std::invalid_argument("threads exceeds available logical processors");
     auto& state=*impl;
+    state.remaining=s.remaining_rays;
     state.device=rtcNewDevice(("threads="+std::to_string(workers(s))).c_str());
     if (!state.device) throw std::runtime_error("cannot initialize Embree");
     state.scene=rtcNewScene(state.device);
@@ -61,6 +63,12 @@ Scene::Scene(const Lod& meshes, const Settings& s, bool transparent) : impl(std:
 Scene::~Scene()=default;
 
 Hit Scene::trace(Vec3 from,Vec3 direction,float end,float start) const {
+    if (auto* counter=impl->remaining.get()) {
+        auto left=counter->load(std::memory_order_relaxed);
+        do {
+            if(!left) throw std::runtime_error("ray budget exhausted");
+        } while(!counter->compare_exchange_weak(left,left-1,std::memory_order_relaxed));
+    }
     RTCRayHit q{};
     q.ray.org_x=from[0]; q.ray.org_y=from[1]; q.ray.org_z=from[2];
     q.ray.dir_x=direction[0]; q.ray.dir_y=direction[1]; q.ray.dir_z=direction[2];

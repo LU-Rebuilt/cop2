@@ -32,7 +32,11 @@ void Outputs::stage(const fs::path& name, std::span<const std::uint8_t> bytes) {
     if (fs::exists(path) && !replace)
         throw std::runtime_error("output exists, use --replace to overwrite: " + path.string());
     for (const auto& e : entries)
-        if (e.path == path || (fs::exists(path) && fs::exists(e.path) && fs::equivalent(e.path, path)))
+        if (
+#ifdef _WIN32
+            CompareStringOrdinal(e.path.c_str(),-1,path.c_str(),-1,TRUE)==CSTR_EQUAL ||
+#endif
+            e.path == path || (fs::exists(path) && fs::exists(e.path) && fs::equivalent(e.path, path)))
             throw std::runtime_error("duplicate output path");
     auto dir = path.parent_path() / (".cop2-" + std::to_string(std::random_device{}()));
     if (!fs::create_directory(dir)) throw std::runtime_error("cannot allocate staging directory");

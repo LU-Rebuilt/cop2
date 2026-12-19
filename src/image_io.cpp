@@ -220,7 +220,7 @@ Bytes encode_dds(unsigned width, unsigned height, View rgba) {
 // Iterate from LU's first stream root. At each range node child zero
 // represents highest detail, including intentionally empty material groups.
 Lod read_nif_lod(View data, std::vector<std::string>& warnings) {
-    constexpr Limits budget;
+    const Limits budget;
     require(!data.empty() && data.size() <= budget.max_input_bytes, "NIF: input exceeds size budget or is empty");
     const auto file = lu::assets::nif_parse(data);
     require(!file.roots.empty(), "NIF: missing object root");

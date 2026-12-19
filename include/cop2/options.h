@@ -20,6 +20,7 @@ struct Options {
     Visibility visibility;
     std::filesystem::path icon;
     std::string preset{"BrickBuild"};
+    std::uint64_t max_rays{};
     unsigned resolution{128}, samples{16};
     float framing{1.03f};
     std::optional<CameraOverride> camera;

@@ -12,7 +12,10 @@ void read_config(Options& o) {
     const auto table = toml::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
     for (auto&& [key, node] : table) {
         const std::string name(key.str());
-        if (name=="camera" && node.is_array() && node.as_array()->size()==7) {
+        if (name=="max_rays" && node.is_integer() && node.as_integer()->get()>0) {
+            o.max_rays=node.as_integer()->get();
+            o.settings.remaining_rays=std::make_shared<std::atomic<std::uint64_t>>(o.max_rays);
+        } else if (name=="camera" && node.is_array() && node.as_array()->size()==7) {
             auto& c=o.camera.emplace();
             for(int i=0;i<7;i++) {
                 auto n=node.as_array()->at(i).value<double>();

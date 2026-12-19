@@ -4,6 +4,7 @@
 #include "lego/lxfml/lxfml_reader.h"
 
 #include <algorithm>
+#include <zlib.h>
 #include <charconv>
 #include <cmath>
 #include <fstream>
@@ -75,10 +76,11 @@ struct Material {
     Surface surface = Surface::Plastic;
     bool glitter = false;
 };
-std::map<int,Material> palette(const fs::path& root, const Limits& limits) {
+std::map<int,Material> palette(const fs::path& root, const Limits& limits, Model* model=nullptr) {
     const auto path = find(root,"brickdb.zip");
     if (path.empty()) throw Error("missing brickdb.zip under client res");
     const auto xml = detail::materials_xml(load(path,limits),limits);
+    if(model) model->resources["materials.xml"]=crc32_z(0,xml.data(),xml.size());
     detail::check_xml(xml,limits);
     const auto doc = assets::xml_parse(xml);
     if (!doc.root() || doc.root()->name != "Materials") throw Error("invalid Materials.xml");
@@ -129,8 +131,9 @@ Library index_library(const fs::path& base, int lod) {
     return result;
 }
 
-assets::BrickGeometry geometry(const fs::path& path, const Limits& limits) {
+assets::BrickGeometry geometry(const fs::path& path, const Limits& limits, std::uint32_t& checksum) {
     auto bytes = load(path,limits);
+    checksum=crc32_z(0,bytes.data(),bytes.size());
     // Check the lengths of every count-controlled allocation before calling the reader.
     std::size_t offset=0;
     auto skip = [&](std::uint32_t count, unsigned stride) {
@@ -242,7 +245,7 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
     for (const auto& model:input.v2_models) check_v2(check_v2,model);
 
     const auto root=resource_root(client);
-    auto colors=palette(root,limits);
+    auto colors=palette(root,limits,&output);
     const auto main=find(root,"brickprimitives");
     const auto extra=find(find(root,"bricks_ldd"),"brickprimitives");
     std::size_t vertices=0, triangles=0;
@@ -256,6 +259,7 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
         struct Missing { std::size_t count{}; int first{}; };
         std::map<int,Missing> missing;
         for (const auto& brick:input.bricks) {
+            if(limits.cancel.stop_requested()) throw Error("processing canceled");
             if (brick.parts.empty()) throw Error("empty brick " + to_string(brick.ref_id));
             for (const auto& part:brick.parts) {
                 const int id=part.design_id;
@@ -283,7 +287,10 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
                             throw Error("gap in geometry subparts");
                         if (subparts.try_emplace(id,files.size()).first->second != files.size())
                             throw Error("conflicting LOD subpart layout");
-                        for (const auto& entry:files) design.push_back(geometry(entry.second,limits));
+                        for (const auto& entry:files) {
+                            auto key=std::to_string(lod)+"/"+std::to_string(id)+"/"+std::to_string(design.size());
+                            design.push_back(geometry(entry.second,limits,output.resources[key]));
+                        }
                     }
                     for (std::size_t sub=0;sub<design.size();++sub) {
                         int mid=sub<materials.size()?materials[sub]:0;

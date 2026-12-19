@@ -6,6 +6,7 @@
 #include <map>
 #include <span>
 #include <string>
+#include <stop_token>
 #include <vector>
 
 namespace lu::brick {
@@ -30,11 +31,13 @@ struct Model {
     std::array<Lod,3> lods;
     std::array<float,4> ranges{0,50,100,10000};
     std::vector<std::string> warnings;
+    std::map<std::string,std::uint32_t> resources; // Logical resource key -> CRC32
 };
 struct Limits {
     std::size_t max_input_bytes{64u << 20};
     std::size_t max_vertices{12000000};
     std::size_t max_triangles{12000000};
+    std::stop_token cancel;
 };
 std::vector<std::uint8_t> read_xml(std::span<const std::uint8_t> source, const Limits& limits = {});
 Model assemble(std::span<const std::uint8_t> xml, const std::filesystem::path& client, const Limits& limits = {});

@@ -13,7 +13,32 @@
 #include <stdexcept>
 #include <string_view>
 
+#include <csignal>
+#include <thread>
+#include <atomic>
+#include <set>
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#include <psapi.h>
+#else
+#include <sys/resource.h>
+#endif
+
 namespace {
+std::atomic_flag interrupted{};
+void interrupt(int) { interrupted.test_and_set(); }
+std::uint64_t peak_memory() {
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS info{};
+    GetProcessMemoryInfo(GetCurrentProcess(),&info,sizeof(info));
+    return info.PeakWorkingSetSize;
+#else
+    rusage info{};
+    getrusage(RUSAGE_SELF,&info);
+    return static_cast<std::uint64_t>(info.ru_maxrss)*1024;
+#endif
+}
 using Json = nlohmann::ordered_json;
 using Clock = std::chrono::steady_clock;
 using namespace lu::brick;
@@ -59,20 +84,7 @@ void image(const cop2::Options& o, const Lod& lod, cop2::Outputs& outputs,Json& 
 }
 #endif
 
-void run(const cop2::Options& o) {
-    const auto start = Clock::now();
-    auto input = cop2::read_file(o.source, o.limits.max_input_bytes);
-    cop2::Outputs outputs(o.source, o.replace);
-    Json result;
-#ifdef COP2_TRACING
-    if(o.command=="render") {
-        std::vector<std::string> warnings;
-        auto lod=cop2::read_nif_lod(input,warnings);
-        result={{"schema",1},{"command",o.command},{"warnings",warnings}};
-        image(o,lod,outputs,result);
-    } else
-#endif
-    {
+void process(const cop2::Options& o,const std::vector<std::uint8_t>& input,cop2::Outputs& outputs,Json& result) {
     const auto xml = read_xml(input, o.limits);
     const auto info = cop2::inspect(xml);
     result = {{"versionMajor",info.version_major},{"bricks",info.bricks},{"parts",info.parts},
@@ -84,6 +96,11 @@ void run(const cop2::Options& o) {
         auto model = assemble(xml, o.client, o.limits);
         model.ranges = o.ranges;
         validate(model);
+        result["resourceCrc32"]=model.resources;
+        std::set<int> colors,designs;
+        for(auto& m:model.lods.front()) {colors.insert(m.material);designs.insert(m.design);}
+        result["materialIds"]=colors;
+        result["designIds"]=designs;
         result["lods"] = geometry(model);
         result["warnings"] = model.warnings;
         result["ranges"] = model.ranges;
@@ -128,8 +145,6 @@ void run(const cop2::Options& o) {
             if(o.hsr || o.lighting) {
                 result["processed"]=geometry(model);
             }
-#endif
-#ifdef COP2_TRACING
             if(!o.icon.empty()) image(o,model.lods[0],outputs,result);
 #endif
             const auto nif = write_nif(model);
@@ -139,10 +154,43 @@ void run(const cop2::Options& o) {
             outputs.stage(o.output, nif.bytes);
         }
     }
+}
+
+void run(const cop2::Options& o) {
+    const auto start = Clock::now();
+    auto input = cop2::read_file(o.source, o.limits.max_input_bytes);
+    cop2::Outputs outputs(o.source, o.replace);
+    Json result;
+#ifdef COP2_TRACING
+    if(o.command=="render") {
+        std::vector<std::string> warnings;
+        auto lod=cop2::read_nif_lod(input,warnings);
+        result={{"schema",1},{"command",o.command},{"warnings",warnings}};
+        image(o,lod,outputs,result);
+    } else
+#endif
+    {
+        process(o,input,outputs,result);
     }
+    result["version"]=COP2_VERSION;
+    result["peakResidentBytes"]=peak_memory();
+    result["inputCrc32"]=crc32_z(0,input.data(),input.size());
+    result["settings"]={{"seed",o.settings.seed},{"threads",o.settings.threads?o.settings.threads:
+        std::max(1u,std::thread::hardware_concurrency())},{"correctColors",o.settings.correct_colors},
+        {"baseline",!o.settings.base_client.empty()},{"materials",o.materials},{"optimize",o.optimize},
+        {"hsr",o.hsr},{"density",o.visibility.density},{"paths",o.visibility.paths},
+        {"bounces",o.visibility.bounces},{"bake",o.lighting},{"aoSamples",o.light.samples},
+        {"aoDistance",o.light.distance},{"smooth",o.light.smooth},{"glowStrength",o.light.strength},
+        {"superEmissive",o.light.super_emissive},{"framing",o.framing},
+        {"maxVertices",o.limits.max_vertices},{"maxTriangles",o.limits.max_triangles},
+        {"maxInputBytes",o.limits.max_input_bytes},{"maxRays",o.max_rays}};
+    if(o.visibility.ground) result["settings"]["ground"]=*o.visibility.ground;
+    for(auto& b:o.visibility.protected_spaces) result["settings"]["boxes"].push_back({b.lo,b.hi});
+    if(o.camera) result["settings"]["camera"]={o.camera->forward,o.camera->up,o.camera->lens_mm};
     result["elapsedMs"] = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-start).count();
     const auto report = result.dump() + "\n";
     if (!o.report.empty()) outputs.stage(o.report, {reinterpret_cast<const std::uint8_t*>(report.data()),report.size()});
+    if(interrupted.test()) throw std::runtime_error("processing canceled");
     outputs.publish();
     std::cout << report;
 }
@@ -166,13 +214,23 @@ int main(int argc, char** argv) {
         return 0;
     }
     try {
-        run(cop2::parse_options(argc,argv));
+        auto options=cop2::parse_options(argc,argv);
+        std::signal(SIGINT,interrupt);
+        std::signal(SIGTERM,interrupt);
+        std::stop_source stop;
+        options.settings.cancel=options.limits.cancel=stop.get_token();
+        std::jthread monitor([&](std::stop_token done) {
+            while(!done.stop_requested() && !interrupted.test())
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            if(interrupted.test()) stop.request_stop();
+        });
+        run(options);
         return std::cout ? 0 : 1;
     } catch (const std::invalid_argument& e) {
         std::cerr << "cop2: " << e.what() << "\nRun cop2 --help for usage.\n";
         return 2;
     } catch (const std::exception& e) {
         std::cerr << "cop2: " << e.what() << '\n';
-        return 1;
+        return interrupted.test()?130:1;
     }
 }
