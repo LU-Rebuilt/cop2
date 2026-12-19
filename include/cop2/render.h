@@ -17,5 +17,6 @@ std::vector<std::uint8_t> render(const lu::brick::Lod& lod, const Settings& sett
 // 1536 x 512 RGBA8. Both indexed meshes share the original LOD0 projection.
 std::vector<std::uint8_t> render_comparison(const lu::brick::Lod& original,
     const lu::brick::Lod& processed, const Settings&, std::string_view preset,
-    unsigned samples, float framing_scale, const CameraOverride* camera=nullptr);
+    unsigned samples, float framing_scale, const CameraOverride* camera=nullptr,
+    std::string_view bake_label={});
 }

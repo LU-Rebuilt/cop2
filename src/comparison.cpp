@@ -68,19 +68,27 @@ struct Panel {
         case 'E':return "40000646 0333";
         case 'F':return "060040 0333";
         case 'G':return "41301001051636454323";
+        case 'H':return "0006 0343 4046";
         case 'I':return "0040 2026 0646";
+        case 'J':return "00404536160504";
+        case 'K':return "0006 4004 1346";
         case 'L':return "000646";
         case 'M':return "0600234046";
         case 'N':return "06004640";
         case 'O':case '0':return "103041453616050110";
         case 'P':return "06003041423303";
+        case 'Q':return "103041453616050110 2346";
         case 'R':return "06003041423303 2346";
         case 'S':return "413010010213334445361605";
         case 'T':return "0040 2026";
         case 'U':return "000516364540";
         case 'V':return "002640";
         case 'W':return "0016233640";
+        case 'X':return "0046 4006";
+        case 'Y':return "002340 2326";
         case 'Z':return "00400646";
+        case '+':return "0343 2125";
+        case '-':return "0343";
         case '1':return "112026 1636";
         case '2':return "01103041420646";
         case '3':return "004023334445361605";
@@ -129,7 +137,8 @@ std::string number(std::size_t n) {
 }
 
 std::vector<std::uint8_t> comparison_sheet(const lu::brick::Lod& original,
-        const lu::brick::Lod& processed,const Frame& view,const Settings& settings,const Bytes& final) {
+        const lu::brick::Lod& processed,const Frame& view,const Settings& settings,const Bytes& final,
+        std::string_view bake_label) {
     Bytes sheet(width*side*4);
     for(int i=3;i<int(sheet.size());i+=4) sheet[i]=255;
     for(int y=0;y<side;++y)
@@ -142,6 +151,7 @@ std::vector<std::uint8_t> comparison_sheet(const lu::brick::Lod& original,
     auto percent=std::to_string(pct/100)+"."+(pct%100<10?"0":"")+std::to_string(pct%100)+"%";
     left.caption(15,14,"WIREFRAME (UNOPTIMIZED)",white,2);
     middle.caption(15,14,"WIREFRAME (OPTIMIZED)",white,2);
+    if(!bake_label.empty()) middle.caption(15,39,bake_label.substr(0,46),orange,1.75f);
     right.caption(15,14,"FINAL",white,2);
     left.caption(15,486,number(before)+" TRIANGLES",white,1.75f);
     middle.caption(15,486,number(after)+" TRIANGLES",white,1.75f);

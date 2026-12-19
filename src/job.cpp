@@ -10,6 +10,7 @@
 #endif
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <stdexcept>
 #include <zlib.h>
 
@@ -237,8 +238,24 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     if(o.hsr||o.lighting) result.processed=describe(model);
     if(o.image!=Image::None) image(model.lods[0]);
     if(o.include_comparison) stage("comparison",[&] {
+        // Device initialization is already included in the stage that triggered it.
+        double ms=result.stage_ms.at("hsr");
+        if(o.lighting) ms+=result.stage_ms.at("lighting");
+        bool cpu=false,gpu_used=false;
+        std::string device;
+        for(const auto& d:result.dispatches) {
+            if(d.backend=="gpu") { gpu_used=true; device=d.device; }
+            else cpu=true;
+        }
+        std::string label=o.lighting?"BAKE  ":"HSR  ";
+        label+=gpu_used?(cpu?"GPU + CPU":"GPU"):"CPU";
+        label+="  "+std::to_string(std::llround(ms))+" MS";
+        if(!device.empty()) {
+            for(char& c:device) if(c>='a'&&c<='z') c-=32;
+            label+="  "+device;
+        }
         auto pixels=render_comparison(original,model.lods.front(),o.settings,o.preset,o.samples,
-                                      o.framing,o.camera?&*o.camera:nullptr);
+                                      o.framing,o.camera?&*o.camera:nullptr,label);
         result.comparison=encode_png(1536,512,pixels);
     });
 #endif

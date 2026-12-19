@@ -24,6 +24,9 @@ with tempfile.TemporaryDirectory() as folder:
             data=sheet.tobytes()
             assert data[:4]==bytes([0,0,0,255])
             assert data[512*4:512*4+4]==bytes([0,0,0,255])
+            # The optimized panel has an orange bake caption below its title.
+            assert any(sheet.getpixel((512+x,y))[:3]==(255,127,27)
+                       for y in range(39,51) for x in range(15,55))
             for panel in range(3):
                 assert any(data[4*(y*1536+panel*512+x)]>200 for y in range(12,30) for x in range(10,75))
             a=icon.tobytes()

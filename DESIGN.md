@@ -196,6 +196,10 @@ The optional `--comparison` diagnostic produces a single 1536 × 512 PNG. Place 
 panels side by side with labels and statistics inside each panel. Fit the selected UGC camera
 once to the original LOD0. Share the projection, pose, framing and scale across all three panels.
 
+“To our comparison breakdown image, let's add the bake device and bake time.” — Christopher, 2026-12-19.
+Show the actual tracing backend and combined HSR and lighting time across all LODs under the
+optimized title. Exclude icon rendering, collision and export. Keep the Final panel unchanged.
+
 | Left | Center | Right |
 | --- | --- | --- |
 | Wireframe (Unoptimized) | Wireframe (Optimized) | Final |

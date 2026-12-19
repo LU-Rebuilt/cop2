@@ -192,10 +192,10 @@ std::vector<std::uint8_t> render(const Lod& lod,const Settings& settings,std::st
 
 std::vector<std::uint8_t> render_comparison(const Lod& original,const Lod& processed,
         const Settings& settings,std::string_view preset,unsigned samples,float framing_scale,
-        const CameraOverride* camera) {
+        const CameraOverride* camera,std::string_view bake_label) {
     const auto rig=rig_for(preset);
     const auto view=frame(original,camera?*camera:rig.camera,framing_scale);
     auto final=beauty(processed,settings,rig,512,samples,framing_scale,view);
-    return comparison_sheet(original,processed,view,settings,final);
+    return comparison_sheet(original,processed,view,settings,final,bake_label);
 }
 } // namespace cop2

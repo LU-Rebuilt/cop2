@@ -18,6 +18,9 @@ middle panels show every LOD0 triangle edge, even those inside the model. Counts
 parts. The right panel shows the final model with UGC lighting. All three share the original camera
 fit. Use `--comparison PATH.png` to override the default `.comparison.png`. The ordinary
 icon remains optional. For tall models, increasing TOML `framing` leaves more space for labels.
+The optimized panel reports the tracing backend actually used (including mixed GPU + CPU runs)
+and elapsed milliseconds for HSR plus vertex lighting across all LODs, including device startup
+once. HSR-only builds label that time HSR. Timing varies per run, so comparison PNG hashes can differ.
 
 Extract the distribution. From its directory run the following with your own paths. In PowerShell
 use `.\bin\cop2.exe` for the executable. Create the output directory first.
