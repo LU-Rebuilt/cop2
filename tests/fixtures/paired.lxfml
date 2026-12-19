@@ -1,0 +1,12 @@
+<LXFML versionMajor="5" versionMinor="0" name="Paired">
+  <Bricks cameraRef="0">
+    <Brick refID="0" designID="1">
+      <Part refID="0" designID="1" materials="2,0" decoration="0,0">
+        <Bone refID="0" transformation="1,0,0,0,1,0,0,0,1,0,0,0"/>
+      </Part>
+      <Part refID="1" designID="2" materials="3" decoration="0,4">
+        <Bone refID="1" transformation="1,0,0,0,1,0,0,0,1,1,0,0"/>
+      </Part>
+    </Brick>
+  </Bricks>
+</LXFML>

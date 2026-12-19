@@ -1,0 +1,17 @@
+/build*/
+/out/
+/.local/
+/CMakeUserPresets.json
+/.vs/
+*.lxf
+*.lxfml
+*.nif
+*.hkx
+*.blend*
+*.dds
+*.png
+*.zip
+*.tar
+*.log
+*.env
+!tests/fixtures/*.lxfml
