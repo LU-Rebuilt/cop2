@@ -1,5 +1,6 @@
 #include "cop2/visibility.h"
 #include "trace.h"
+#include "exterior.h"
 #include <iostream>
 using namespace cop2;
 
@@ -7,6 +8,20 @@ void require(bool ok,const char* message) { if(!ok) throw std::runtime_error(mes
 int main() try {
     Settings single;
     single.threads=1;
+    {
+        Lod underside(1);
+        underside[0].vertices={{{0,0,0}},{{1,0,0}},{{0,0,1}}};
+        underside[0].indices={0,1,2};
+        Mask mask;
+        mask.hidden={{1}};
+        mask.removed=1;
+        Visibility floor;
+        floor.ground=0;
+        protect_exterior(underside,mask,single,floor);
+        require(mask.removed==1 && mask.hidden[0][0],"exterior guard respects ground");
+        protect_exterior(underside,mask,single,{});
+        require(!mask.removed && mask.restored==1 && !mask.hidden[0][0],"restore exposed underside");
+    }
     for(float bottom:{-9.f,0.f,7.f}) for(float mirror:{1.f,-1.f}) {
         lu::brick::Model asset;
         auto& base=asset.lods[0].emplace_back();

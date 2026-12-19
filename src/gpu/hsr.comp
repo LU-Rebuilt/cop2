@@ -23,6 +23,7 @@ bool escapes(vec3 p,vec3 n,uint64_t key,out uint rays) {
         p=offsetPoint(p,n);
         bool down=params.hasGround!=0 && d.y<0.;
         if(down && p.y<=params.ground) return false;
+        if(down && step==params.bounces && params.boxes==0) return false;
         // When the budget cannot fund a whole round the host issues
         // just one path per unfinished face. No speculative paths compete
         // for the remaining queries. Signal exhaustion through the count.

@@ -4,6 +4,26 @@ Content Optimization Pipeline 2 is a headless command-line processor in developm
 on Windows and Linux. It builds plain and optimized multi-LOD NIFs from trusted LXF and LXFML, bakes lighting and produces UGC images. See the [CLI guide](CLI.md) and
 [progress](STATUS.md) for verified capabilities and next steps.
 
+## Library integration
+
+Link `cop2::core` and include `cop2/job.h`. Studio and server workers can submit bytes directly.
+The caller supplies the effective client root, retains original bytes and publishes returned artifacts.
+One worker can reuse a resource cache across jobs. Separate workers need separate caches.
+
+```cpp
+lu::brick::ResourceCache cache;
+cop2::Request request;
+request.client = client_root;
+request.optimize = true;
+request.automatic_ground = true;
+request.image = cop2::Image::Png;
+auto result = cop2::run_job(request, source_bytes, &cache);
+// result.nif.bytes, result.image, result.shader_id, result.dispatches
+```
+
+Use `request.settings.cancel` for cooperative cancellation. Failed jobs throw without publishing.
+See [the development plan](DEVELOPMENT.md#phase-2) and [validation evidence](STATUS.md).
+
 ## Build and inspect
 
 Use CMake 3.25 or newer, Git, Ninja and a C++20 compiler. On Windows start in an x64 MSVC developer shell.
@@ -31,7 +51,10 @@ values. The CLI also accepts lower limits for `max_input_bytes`, `max_vertices` 
 For a local Wonderland checkout run `python tools/test-client.py ./build-local/cop2 ./Client`.
 
 The separate `shared` CMake project exposes `lu::brick` using pinned lu-assets readers and writer.
-This is COP2 implementation code. Phase 2 will expose one COP2 library API for plain and optimized jobs. Build with `-DCOP2_TRACING=OFF` to omit Embree for the plain path.
+This is COP2 implementation code. The core exposes one COP2 library API for plain and optimized jobs. Build with `-DCOP2_TRACING=OFF` to omit Embree for the plain path.
+
+For hardware acceleration configure with `-DCOP2_GPU=ON` and a Vulkan SDK containing
+glslangValidator. The default tracing build is CPU-only. See [backend selection](CLI.md#cpu-and-gpu-selection).
 
 Use `--materials` for the material pass alone. In TOML set `base_client` to the clean reference client
 to enable Toolbox corrections for unchanged palette entries. The effective client always supplies

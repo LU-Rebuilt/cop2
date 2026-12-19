@@ -133,7 +133,10 @@ void run(const cop2::Options& o) {
     const auto report = result.dump() + "\n";
     if (!o.report.empty()) outputs.stage(o.report, {reinterpret_cast<const std::uint8_t*>(report.data()),report.size()});
     if(interrupted.test()) throw std::runtime_error("processing canceled");
+    const auto publication=Clock::now();
     outputs.publish();
+    if(o.timings) std::cerr<<Json{{"publishMs",std::chrono::duration<double,std::milli>(
+        Clock::now()-publication).count()}}.dump()<<'\n';
     std::cout << report;
 }
 }
@@ -142,7 +145,7 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
         std::cout << "cop2 inspect MODEL.lxf[ml] [--client DIR]\n"
                      "cop2 build MODEL.lxf[ml] --client DIR --output MODEL.nif\n"
-                     "Options: --config FILE.toml --report FILE.json --replace --materials\n"
+                     "Options: --config FILE.toml --report FILE.json --timings --replace --materials\n"
 #ifdef COP2_TRACING
                      "cop2 render MODEL.nif --output IMAGE.png [--preset BrickBuild|Car|Rocket]\n"
                      "Build also supports --icon IMAGE.png or IMAGE.dds and --preset\n"

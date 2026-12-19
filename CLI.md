@@ -1,4 +1,4 @@
-# Using COP2 0.1
+# Using COP2 0.2
 
 Use a **trusted** LXF or LXFML and a single assembled LU client. Apply the mod overlay before building.
 The clean client is optional and used only to identify unchanged colors. COP2 reads the inputs in place.
@@ -44,6 +44,25 @@ a project modifies the standard IDs. Studio owns those records, the LOT and the 
   without MOPP acceleration. Set `collision_boxes` to replace that shape with an authored compound.
   Use one to 256 axis-aligned boxes. Verify response in the target client and server before deployment.
 
+## CPU and GPU selection
+
+The Vulkan package embeds the compute shaders. It can run on CPU without a Vulkan loader.
+GPU tracing requires Vulkan 1.2, hardware ray queries, acceleration structures, buffer device
+addresses and 64-bit shader integers. The CPU package omits the Vulkan backend. Neither needs a display.
+
+Set `backend = "auto"` (default), `"cpu"` or `"gpu"` in TOML. This controls HSR and lighting only.
+The preview renderer and final exterior visibility checks always use CPU. Explicit GPU jobs fail if
+the required device or memory is unavailable. Auto can fall back to CPU. Check `dispatches` in the
+JSON report for the device, backend, timing and reason per pass and LOD. Device creation is timed
+once and also included in the first pass. GPU dispatch timings include synchronous queue waits.
+
+Auto estimates work using opaque LOD0 faces × seven anchors × paths × maximum segments, plus
+LOD0 vertices × lighting samples when requested. A cold GPU session becomes eligible at one full
+16,384-face batch of default HSR work. This provisional crossover keeps small models on CPU.
+On the test desktop device startup alone took about a quarter second. For known hardware use the
+explicit override to benchmark. Set `gpu_memory_bytes` to a positive number to cap simultaneous
+Vulkan buffer allocations. Driver, pipeline and host memory are separate.
+
 ## Settings
 
 Pass a flat TOML file with `--config project.toml`. Omit unwanted lines. Paths inside the file are
@@ -54,6 +73,8 @@ relative to it. Command-line `--client` wins. Values below are development defau
 # base_client = "./Clean"
 ranges = [0, 50, 100, 10000]
 seed = 0
+backend = "auto"
+# gpu_memory_bytes = 536870912
 threads = 0
 variation = 5
 correct_colors = true
@@ -89,6 +110,10 @@ density was selected after comparing the bench, car and rocket. Any sky path or 
 before the next obstruction keeps the triangle. Automatic ground uses the lowest referenced LOD0 vertex after placement for all three levels.
 A numeric height overrides this. The solid floor blocks downward escape even at contact. It only
 participates in HSR. Use off for props that can be seen from below.
+An additional CPU check casts rays from the 26 axis, edge and corner directions at twice the
+default UGC resolution. It can restore a directly visible triangle and its neighbors sharing two
+visible vertices. This protects thin exposed portions near diagonal splits. The report separates
+these exterior queries and restored faces from the original path counts. All count toward ray budgets.
 Transparent surfaces are excluded. Finite sampling can miss tiny openings. Review the mask on
 important models. Guardrails reject over one million points on a face, over 1024 paths per point,
 over 64 bounces or over 4096 lighting samples per vertex.
@@ -105,8 +130,9 @@ This is a direct lighting approximation. Native appearance is still under test.
 
 Standard output contains a single JSON report on success. `--report` writes the same JSON.
 Resource CRC32 entries identify the decoded palette and each used primitive by LOD/design/subpart.
-These checksums aid reproduction. Keep the original client revision and TOML as well. Timings exclude
-publication. Peak memory is resident process memory sampled before report serialization. Warnings
+These checksums aid reproduction. Keep the original client revision and TOML as well. The stage timings cover parsing, assembly, processing, export, independent readback and staging as
+applicable. Use `--timings` to emit a separate JSON line on stderr with final publication time after
+successful output. This keeps the saved report identical to stdout. Peak memory is resident process memory sampled before report serialization. Warnings
 record fallback behavior. Exit 1 indicates a failed job, 2 invalid arguments or settings, 130 cancellation.
 Ctrl+C is cooperative. Long reads and serialization may finish before cancellation is observed.
 

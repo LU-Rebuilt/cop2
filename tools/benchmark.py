@@ -19,6 +19,7 @@ p.add_argument("--only", nargs="+")
 p.add_argument("--repeat", type=int, default=1)
 p.add_argument("--hardware", default=platform.processor())
 a = p.parse_args()
+timings = "--timings" in subprocess.check_output([a.exe,"--help"],text=True)
 root = a.client / "res/BrickModels"
 cases = dict(bench=root/"newcontent/garden_picnicbench.lxfml",
              three=root/"3littlebricks.lxf", plant=root/"audreyplant1.lxf",
@@ -47,11 +48,16 @@ with (a.out/"runs.jsonl").open("x") as log:
                                 name if name in ("car","rocket") else "BrickBuild"]
                         if name == "mixed":
                             cmd += ["--super-emissive"]
+                    if timings:
+                        cmd += ["--timings"]
                     start = perf_counter()
-                    proc = subprocess.run(cmd, stdout=subprocess.PIPE)
+                    proc = subprocess.run(cmd, capture_output=True)
                     wall = (perf_counter()-start)*1000
-                    proc.check_returncode()
+                    if proc.returncode:
+                        raise RuntimeError(proc.stderr.decode(errors="replace"))
                     r = json.loads(proc.stdout)
+                    if timings:
+                        r.update(json.loads(proc.stderr))
                     r.update(tag=tag, hardware=a.hardware, os=platform.system(),
                              wallMs=wall, sourceSha256=digest(source), nifSha256=digest(nif))
                     if opt:

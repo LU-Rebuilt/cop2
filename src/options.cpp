@@ -108,6 +108,7 @@ Options parse_options(int argc, char** argv) {
         const std::string key(argv[i]);
         if (!seen.insert(key).second) throw std::invalid_argument("duplicate option: " + key);
         if (key == "--replace") { o.replace = true; continue; }
+        if (key == "--timings") { o.timings = true; continue; }
         if (key == "--optimize") { o.optimize=o.hsr=o.lighting=o.materials=true; continue; }
         if (key == "--bake") { o.lighting=true; continue; }
         if (key == "--super-emissive") { o.lighting=o.light.super_emissive=true; continue; }

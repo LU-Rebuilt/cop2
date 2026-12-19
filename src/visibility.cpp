@@ -32,6 +32,13 @@ bool escapes(const Scene& scene, Vec3 p, Vec3 n, std::uint64_t key, const Visibi
             if(p[1]<=*v.ground) return false;
             floor=(*v.ground-p[1])/dir[1];
         }
+        // On the last segment only escape matters. Protected volumes
+        // still require nearest-hit distance for correct ordering.
+        if(step==v.bounces && v.protected_spaces.empty()) {
+            if(floor!=far_ray) return false;
+            ++count.rays;
+            return !scene.occluded(p,dir);
+        }
         auto hit=scene.trace(p,dir,floor);
         ++count.rays;
         float end=std::min(hit.distance,floor);
@@ -40,7 +47,7 @@ bool escapes(const Scene& scene, Vec3 p, Vec3 n, std::uint64_t key, const Visibi
         if(step==v.bounces || !hit) return false;
         p=p+dir*hit.distance;
         n=dot(dir,hit.normal)>0 ? hit.normal*(-1) : hit.normal;
-        if(!(length(n)>0)) return true;
+        if(!(dot(n,n)>0)) return true;
     }
 }
 

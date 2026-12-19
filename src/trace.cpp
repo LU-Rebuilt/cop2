@@ -62,13 +62,26 @@ Scene::Scene(const Lod& meshes, const Settings& s, bool transparent) : impl(std:
 }
 Scene::~Scene()=default;
 
-Hit Scene::trace(Vec3 from,Vec3 direction,float end,float start) const {
-    if (auto* counter=impl->remaining.get()) {
+static void consume(std::atomic<std::uint64_t>* counter) {
+    if (counter) {
         auto left=counter->load(std::memory_order_relaxed);
         do {
             if(!left) throw std::runtime_error("ray budget exhausted");
         } while(!counter->compare_exchange_weak(left,left-1,std::memory_order_relaxed));
     }
+}
+bool Scene::occluded(Vec3 from,Vec3 direction,float end) const {
+    consume(impl->remaining.get());
+    RTCRay ray{};
+    ray.org_x=from[0]; ray.org_y=from[1]; ray.org_z=from[2];
+    ray.dir_x=direction[0]; ray.dir_y=direction[1]; ray.dir_z=direction[2];
+    ray.tfar=end;
+    ray.mask=~0u;
+    rtcOccluded1(impl->scene,&ray);
+    return ray.tfar<0;
+}
+Hit Scene::trace(Vec3 from,Vec3 direction,float end,float start) const {
+    consume(impl->remaining.get());
     RTCRayHit q{};
     q.ray.org_x=from[0]; q.ray.org_y=from[1]; q.ray.org_z=from[2];
     q.ray.dir_x=direction[0]; q.ray.dir_y=direction[1]; q.ray.dir_z=direction[2];

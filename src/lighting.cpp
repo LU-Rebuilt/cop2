@@ -39,6 +39,10 @@ BakeStats bake(Lod& lod,const Settings& s,const Lighting& l) {
     auto ready=start;
     {
         Scene scene(lod,s);
+        const bool emitters=l.strength>0 && std::any_of(lod.begin(),lod.end(),[](const Mesh& mesh) {
+            return mesh.surface!=Surface::Transparent && std::any_of(mesh.vertices.begin(),mesh.vertices.end(),
+                [](const Vertex& v){return peak(v.glow)>0;});
+        });
         ready=Clock::now();
         parallel_for(lod.size(),s,[&](std::size_t i) {
             const auto& mesh=lod[i];
@@ -54,7 +58,12 @@ BakeStats bake(Lod& lod,const Settings& s,const Lighting& l) {
                 auto key=mix64(mix64(s.seed+i)+j);
                 auto& value=row[j];
                 for(unsigned k=0;k<l.samples;++k) {
-                    auto hit=scene.trace(from,diffuse(normal,key+k),l.distance);
+                    const auto direction=diffuse(normal,key+k);
+                    if(!emitters) {
+                        if(!scene.occluded(from,direction,l.distance)) ++value.visibility;
+                        continue;
+                    }
+                    auto hit=scene.trace(from,direction,l.distance);
                     if(!hit) ++value.visibility;
                     else if(l.strength>0)
                         value.received=value.received+hit.interpolate([](auto& p){return p.glow;});

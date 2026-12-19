@@ -60,7 +60,7 @@ int main(int argc,char** argv) try {
                 };
                 old=old && missing(old_scene);
                 now=now && missing(new_scene);
-                if(now && !old && argc==5) {
+                if(now && !old) {
                     auto xyz=p+d*hit.distance;
                     std::osyncstream(std::cerr)<<"missing "<<hit.mesh->design<<"/"<<m<<" face="<<hit.triangle
                         <<" at "<<xyz[0]<<","<<xyz[1]<<","<<xyz[2]<<" uv="<<hit.u<<","<<hit.v
