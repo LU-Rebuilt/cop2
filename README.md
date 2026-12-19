@@ -1,8 +1,8 @@
 # COP2
 
 Content Optimization Pipeline 2 is a headless command-line processor in development for LU brick models
-on Windows and Linux. The first executable inventories trusted raw LXFML. Conversion and optimization
-are planned. See [progress](STATUS.md) for verified capabilities and next steps.
+on Windows and Linux. It builds plain multi-LOD NIFs from trusted LXF and LXFML models. See
+[progress](STATUS.md) for verified capabilities and next steps.
 
 ## Build and inspect
 
@@ -15,13 +15,22 @@ cmake -S . -B build-local -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-local
 ctest --test-dir build-local --output-on-failure
 ./build-local/cop2 inspect tests/fixtures/paired.lxfml
+./build-local/cop2 build model.lxf --client ./Client --output model.nif --report model.json
 ```
 
 The CLI writes one JSON object to stdout. It counts parsed bricks, parts, distinct part design IDs,
 multi-bone parts, nonzero decoration slots by part and unmodeled entries reported by the reader.
 Exit codes are 0 for a completed inventory, 1 for a read or parse failure and 2 for usage errors.
-This command does not resolve a client, validate geometry or accept a ZIP archive. Use only trusted files
-until bounded input processing is implemented.
+Use `inspect MODEL --client DIR` for geometry counts and bounds without writing a NIF. The client root
+or its res directory must contain brickdb.zip and brickprimitives. Supply `--replace` to overwrite existing
+outputs. Parent directories must already exist. Use `--config settings.toml` to set `client` relative to the
+configuration file and override `ranges = [0, 50, 100, 10000]`. These distances are initial configurable
+values. The CLI also accepts lower limits for `max_input_bytes`, `max_vertices` and `max_triangles`.
+For a local Wonderland checkout run `python tools/test-client.py ./build-local/cop2 ./Client`.
+
+The separate `shared` CMake project exposes `lu::brick` using pinned lu-assets readers and writer.
+It is staged here for private development and can consume an existing lu_assets target. The public library
+has not changed. Build with `-DCOP2_TRACING=OFF` to omit Embree for the plain path.
 
 Licensed under the [GNU Affero General Public License v3.0](LICENSE).
 

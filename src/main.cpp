@@ -1,34 +1,93 @@
 #include "cop2/inspect.h"
-#include <fstream>
+#include "cop2/options.h"
+#include "files.h"
+#include <nlohmann/json.hpp>
+#include <zlib.h>
+#include <algorithm>
+#include <chrono>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
-#include <vector>
+
+namespace {
+using Json = nlohmann::ordered_json;
+using Clock = std::chrono::steady_clock;
+using namespace lu::brick;
+
+Json geometry(const Model& model) {
+    Json lods = Json::array();
+    for (const auto& lod : model.lods) {
+        std::size_t vertices = 0, triangles = 0, transparent = 0;
+        Vec3 lo{}, hi{};
+        bool first = true;
+        for (const auto& mesh : lod) {
+            vertices += mesh.vertices.size();
+            triangles += mesh.indices.size()/3;
+            if (mesh.surface == Surface::Transparent) transparent += mesh.indices.size()/3;
+            for (auto index : mesh.indices) {
+                const auto& p = mesh.vertices[index].position;
+                if (first) { lo = hi = p; first = false; }
+                for (int i=0; i<3; ++i) {
+                    lo[i] = std::min(lo[i],p[i]);
+                    hi[i] = std::max(hi[i],p[i]);
+                }
+            }
+        }
+        lods.push_back({{"vertices",vertices},{"triangles",triangles},{"transparentTriangles",transparent},
+                        {"min",lo},{"max",hi}});
+    }
+    return lods;
+}
+
+void run(const cop2::Options& o) {
+    const auto start = Clock::now();
+    auto input = cop2::read_file(o.source, o.limits.max_input_bytes);
+    const auto xml = read_xml(input, o.limits);
+    const auto info = cop2::inspect(xml);
+    Json result = {{"versionMajor",info.version_major},{"bricks",info.bricks},{"parts",info.parts},
+        {"designs",info.designs},{"multiBoneParts",info.multi_bone_parts},
+        {"decoratedParts",info.decorated_parts},{"unmodeled",info.unmodeled},
+        {"schema",1},{"command",o.command},{"inputBytes",input.size()},
+        {"inputCrc32",crc32(0,input.data(),static_cast<uInt>(input.size()))}};
+    cop2::Outputs outputs(o.source, o.replace);
+    if (!o.client.empty()) {
+        auto model = assemble(xml, o.client, o.limits);
+        model.ranges = o.ranges;
+        validate(model);
+        result["lods"] = geometry(model);
+        result["warnings"] = model.warnings;
+        result["ranges"] = model.ranges;
+        if (o.command == "build") {
+            const auto nif = write_nif(model);
+            result["shapes"] = nif.shapes;
+            result["nifBytes"] = nif.bytes.size();
+            result["nifCrc32"] = crc32_z(0,nif.bytes.data(),nif.bytes.size());
+            outputs.stage(o.output, nif.bytes);
+        }
+    }
+    result["elapsedMs"] = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-start).count();
+    const auto report = result.dump() + "\n";
+    if (!o.report.empty()) outputs.stage(o.report, {reinterpret_cast<const std::uint8_t*>(report.data()),report.size()});
+    outputs.publish();
+    std::cout << report;
+}
+}
 
 int main(int argc, char** argv) {
-    if (argc != 3 || std::string_view(argv[1]) != "inspect") {
-        const bool help = argc == 2 && std::string_view(argv[1]) == "--help";
-        (help ? std::cout : std::cerr) << "Usage: cop2 inspect MODEL.lxfml\n"
-            "Print a JSON inventory of raw LXFML. Does not resolve client resources.\n";
-        return help ? 0 : 2;
+    if (argc == 2 && std::string_view(argv[1]) == "--help") {
+        std::cout << "cop2 inspect MODEL.lxf[ml] [--client DIR]\n"
+                     "cop2 build MODEL.lxf[ml] --client DIR --output MODEL.nif\n"
+                     "Options: --config FILE.toml --report FILE.json --replace\n";
+        return 0;
     }
     try {
-        std::ifstream file(argv[2], std::ios::binary | std::ios::ate);
-        if (!file) throw std::runtime_error("cannot open input");
-        const auto size = static_cast<std::streamoff>(file.tellg());
-        if (size <= 0) throw std::runtime_error("empty or unreadable input");
-        std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
-        if (!file.seekg(0).read(reinterpret_cast<char*>(bytes.data()), size))
-            throw std::runtime_error("incomplete read");
-        const auto info = cop2::inspect(bytes);
-        std::cout << "{\"versionMajor\":" << info.version_major << ",\"bricks\":" << info.bricks
-                  << ",\"parts\":" << info.parts << ",\"designs\":" << info.designs
-                  << ",\"multiBoneParts\":" << info.multi_bone_parts
-                  << ",\"decoratedParts\":" << info.decorated_parts
-                  << ",\"unmodeled\":" << info.unmodeled << "}\n";
+        run(cop2::parse_options(argc,argv));
         return std::cout ? 0 : 1;
-    } catch (const std::exception& error) {
-        std::cerr << "cop2 inspect: " << error.what() << '\n';
+    } catch (const std::invalid_argument& e) {
+        std::cerr << "cop2: " << e.what() << "\nRun cop2 --help for usage.\n";
+        return 2;
+    } catch (const std::exception& e) {
+        std::cerr << "cop2: " << e.what() << '\n';
         return 1;
     }
 }

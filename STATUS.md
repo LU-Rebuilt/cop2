@@ -4,15 +4,16 @@ Updated 19 December 2026. [Plan](DEVELOPMENT.md) · [Design](DESIGN.md) · [Pend
 
 ## Current state
 
-The CLI and C++ core inspect trusted raw LXFML. They use the XML and LXFML readers from the pinned
+The CLI and standalone lu::brick target read LXF and LXFML, resolve client resources and build plain NIFs
+with independent typed readback. They use the XML, geometry and NIF code from the pinned
 [lu-assets source](https://github.com/LU-Rebuilt/lu-assets/tree/d679049653cf2acceb232dc822f63aaf36fbbbb2).
-The dependency is isolated from the artist's working checkout. Replace the reader-only target with the
-shared converter target when available.
+The dependency is isolated from the artist's working checkout. The shared target lives in this private
+repository until upstream integration.
 
 | Stage | Status and next proof |
 | --- | --- |
 | 0. References | Source audit and UGC presets recorded. Capture baseline outputs and reference images locally. |
-| 1. Plain CLI | Raw XML inventory works. Add LXF archive input, resolved client library and per-LOD geometry coverage next. NIF export pending. |
+| 1. Plain CLI | LXF and LXFML to NIF working. Asset viewer and native game checks outstanding. |
 | Studio handoff | Ready to start after verified plain export. |
 | 2. Materials | Pending palette and material fixture comparisons. |
 | 3. Tracing | Pending CPU tracing and deterministic sampling tests. |
@@ -39,8 +40,13 @@ Windows inventory checks against the local Wonderland client
 | Dragon Sculpture | 1,530 | 1,534 | 43 |
 | Space Rocket Ride | 160 | 160 | 58 |
 
-The inventory counts part records, including unresolved designs. The Rocket remains a negative fixture
-for the future library resolver. All three reported zero decorated parts, multi-bone parts and unmodeled entries.
+Six tests passed on each compiler after adding the source and NIF suites. Both Linux compilers and Windows
+exported the Dragon, bench and both example archives. The Dragon has 14, 12 and 9 shapes with all expected
+triangles preserved. Grouping opaque meshes by UV layout reduced an initial 297 shapes per LOD.
+Niftools independently read the bench with 724, 500 and 276 triangles. Windows integration tests checked
+repeatability, TOML ranges, report contents and refusal to overwrite. The Rocket reports the ten missing
+designs and leaves the previous output intact. Real flex, decorations and legacy overrides fail explicitly.
+Glitter uses a diagnosed fallback. Use trusted inputs during development.
 
 ## Working agreement
 

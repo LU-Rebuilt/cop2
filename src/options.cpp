@@ -1,0 +1,70 @@
+#include "cop2/options.h"
+#include "files.h"
+#include <toml.hpp>
+#include <set>
+#include <stdexcept>
+#include <string_view>
+
+namespace cop2 {
+namespace {
+void read_config(Options& o) {
+    const auto bytes = read_file(o.config, o.limits.max_input_bytes);
+    const auto table = toml::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+    for (auto&& [key, node] : table) {
+        const std::string name(key.str());
+        if (name == "client" && node.is_string()) {
+            o.client = o.config.parent_path() / fs::u8path(node.as_string()->get());
+        } else if (name == "ranges" && node.is_array() && node.as_array()->size() == 4) {
+            for (std::size_t i = 0; i < 4; ++i) {
+                const auto value = node.as_array()->at(i).value<double>();
+                if (!value) throw std::invalid_argument("expected numeric LOD ranges");
+                o.ranges[i] = static_cast<float>(*value);
+            }
+        } else if (name == "max_input_bytes" || name == "max_vertices" || name == "max_triangles") {
+            const auto value = node.value_exact<std::int64_t>();
+            if (!value || *value <= 0) throw std::invalid_argument("invalid limit: " + name);
+            auto& limit = name == "max_vertices" ? o.limits.max_vertices :
+                name == "max_triangles" ? o.limits.max_triangles : o.limits.max_input_bytes;
+            if (static_cast<std::uint64_t>(*value) > limit)
+                throw std::invalid_argument("cannot raise safety limit: " + name);
+            limit = static_cast<std::size_t>(*value);
+        } else throw std::invalid_argument("unknown or invalid config value: " + name);
+    }
+}
+}
+
+Options parse_options(int argc, char** argv) {
+    Options o;
+    if (argc < 3) throw std::invalid_argument("expected a command and source file");
+    o.command = argv[1];
+    o.source = fs::u8path(argv[2]);
+    if (o.command != "build" && o.command != "inspect")
+        throw std::invalid_argument("unknown command: " + o.command);
+    std::set<std::string> seen;
+    fs::path client;
+    for (int i = 3; i < argc; ++i) {
+        const std::string key(argv[i]);
+        if (!seen.insert(key).second) throw std::invalid_argument("duplicate option: " + key);
+        if (key == "--replace") { o.replace = true; continue; }
+        if (++i >= argc || std::string_view(argv[i]).starts_with("--"))
+            throw std::invalid_argument("missing value for " + key);
+        const auto path = fs::u8path(argv[i]);
+        if (key == "--config") o.config = path;
+        else if (key == "--client") client = path;
+        else if (key == "--report") o.report = path;
+        else if (key == "--output") o.output = path;
+        else throw std::invalid_argument("unknown option: " + key);
+    }
+    if (!o.config.empty()) read_config(o);
+    if (!client.empty()) o.client = client;
+    if (o.command == "inspect" && !o.output.empty())
+        throw std::invalid_argument("inspect uses --report, not --output");
+    if (o.command == "build" && (o.client.empty() || o.output.empty()))
+        throw std::invalid_argument("build requires --client and --output");
+    for (const auto& p : {o.report, o.output}) {
+        if (!p.empty() && !o.config.empty() && fs::exists(p) && fs::equivalent(p, o.config))
+            throw std::invalid_argument("output would overwrite configuration");
+    }
+    return o;
+}
+}
