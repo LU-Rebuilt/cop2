@@ -12,10 +12,10 @@ repository until upstream integration.
 
 | Stage | Status and next proof |
 | --- | --- |
-| 0. References | Source audit and UGC presets recorded. Capture baseline outputs and reference images locally. |
+| 0. References | Captured Toolbox bakes and pinned 128 px renders locally for bench, micro car and rocket. V4 rocket normalized to v5 to avoid a reference transform defect. Car transparency needs visual comparison. |
 | 1. Plain CLI | LXF and LXFML to NIF working. Asset viewer and native game checks outstanding. |
 | Studio handoff | Ready to start after verified plain export. |
-| 2. Materials | Pending palette and material fixture comparisons. |
+| 2. Materials | Seeded variation, stock corrections and effective-client overrides. Eight tests passed per compiler. Bench, micro car and Dragon material builds succeeded on Windows. |
 | 3. Tracing | Pending CPU tracing and deterministic sampling tests. |
 | 4. HSR | Pending multi-bounce mask tests and visual review. |
 | 5. Lighting | Pending AO, glow, SuperEmissive Glow and client comparisons. |

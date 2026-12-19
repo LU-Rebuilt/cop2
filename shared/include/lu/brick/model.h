@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <span>
 #include <string>
 #include <vector>
@@ -43,4 +44,5 @@ struct NifResult {
 };
 NifResult write_nif(const Model& model);
 void validate(const Model& model);
+std::map<int, Color> read_palette(const std::filesystem::path& client, const Limits& limits = {});
 } // namespace lu::brick

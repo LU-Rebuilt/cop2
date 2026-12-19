@@ -14,6 +14,14 @@ void read_config(Options& o) {
         const std::string name(key.str());
         if (name == "client" && node.is_string()) {
             o.client = o.config.parent_path() / fs::u8path(node.as_string()->get());
+        } else if (name == "base_client" && node.is_string()) {
+            o.settings.base_client = o.config.parent_path() / fs::u8path(node.as_string()->get());
+        } else if (name == "seed" && node.is_integer() && node.as_integer()->get() >= 0) {
+            o.settings.seed = node.as_integer()->get();
+        } else if (name == "variation" && node.is_number()) {
+            o.settings.variation = static_cast<float>(*node.value<double>());
+        } else if (name == "correct_colors" && node.is_boolean()) {
+            o.settings.correct_colors = node.as_boolean()->get();
         } else if (name == "ranges" && node.is_array() && node.as_array()->size() == 4) {
             for (std::size_t i = 0; i < 4; ++i) {
                 const auto value = node.as_array()->at(i).value<double>();
@@ -46,6 +54,7 @@ Options parse_options(int argc, char** argv) {
         const std::string key(argv[i]);
         if (!seen.insert(key).second) throw std::invalid_argument("duplicate option: " + key);
         if (key == "--replace") { o.replace = true; continue; }
+        if (key == "--materials") { o.materials = true; continue; }
         if (++i >= argc || std::string_view(argv[i]).starts_with("--"))
             throw std::invalid_argument("missing value for " + key);
         const auto path = fs::u8path(argv[i]);
@@ -58,6 +67,7 @@ Options parse_options(int argc, char** argv) {
     }
     if (!o.config.empty()) read_config(o);
     if (!client.empty()) o.client = client;
+    if (o.materials && o.command != "build") throw std::invalid_argument("--materials requires build");
     if (o.command == "inspect" && !o.output.empty())
         throw std::invalid_argument("inspect uses --report, not --output");
     if (o.command == "build" && (o.client.empty() || o.output.empty()))

@@ -65,10 +65,16 @@ void run(const cop2::Options& o) {
             if (!o.collision.empty()) {
                 const auto hkx = write_collision(model);
                 result["collisionBytes"] = hkx.size();
-                result["warnings"].push_back("Experimental fixed LOD0 mesh without MOPP. Native collision unverified.");
+                model.warnings.emplace_back("Experimental fixed LOD0 mesh without MOPP. Native collision unverified.");
                 outputs.stage(o.collision, hkx);
             }
 #endif
+            if (o.materials) {
+                cop2::apply_materials(model, o.settings);
+                result["variation"] = o.settings.variation;
+                result["seed"] = o.settings.seed;
+            }
+            result["warnings"] = model.warnings;
             const auto nif = write_nif(model);
             result["shapes"] = nif.shapes;
             result["nifBytes"] = nif.bytes.size();
@@ -88,7 +94,7 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
         std::cout << "cop2 inspect MODEL.lxf[ml] [--client DIR]\n"
                      "cop2 build MODEL.lxf[ml] --client DIR --output MODEL.nif\n"
-                     "Options: --config FILE.toml --report FILE.json --replace\n"
+                     "Options: --config FILE.toml --report FILE.json --replace --materials\n"
 #ifdef COP2_COLLISION
                      "Experimental: --collision FILE.hkx (fixed LOD0 mesh without MOPP)\n"
 #endif

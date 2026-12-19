@@ -1,5 +1,6 @@
 #pragma once
 #include "lu/brick/model.h"
+#include "cop2/process.h"
 #include <filesystem>
 #include <string>
 
@@ -10,6 +11,8 @@ struct Options {
     lu::brick::Limits limits;
     std::array<float,4> ranges{0,50,100,10000};
     bool replace{};
+    Settings settings;
+    bool materials{};
 };
 Options parse_options(int argc, char** argv);
 }

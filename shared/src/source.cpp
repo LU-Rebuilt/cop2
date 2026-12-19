@@ -204,6 +204,19 @@ struct Transform {
 };
 } // namespace
 
+static fs::path resource_root(const fs::path& client) {
+    auto base=client.lexically_normal();
+    if (!base.has_filename() && base.has_relative_path()) base=base.parent_path();
+    return lower(base.filename().string())=="res" ? base : find(base,"res");
+}
+
+std::map<int, Color> read_palette(const fs::path& client, const Limits& limits) {
+    std::map<int, Color> result;
+    for (const auto& [id, material] : palette(resource_root(client),limits))
+        result.emplace(id, material.color);
+    return result;
+}
+
 Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const Limits& limits) {
     detail::check_xml(xml,limits);
     const auto input=assets::lxfml_parse(xml);
@@ -228,9 +241,7 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
     };
     for (const auto& model:input.v2_models) check_v2(check_v2,model);
 
-    auto base=client.lexically_normal();
-    if (!base.has_filename() && base.has_relative_path()) base=base.parent_path();
-    const auto root=lower(base.filename().string())=="res" ? base : find(base,"res");
+    const auto root=resource_root(client);
     auto colors=palette(root,limits);
     const auto main=find(root,"brickprimitives");
     const auto extra=find(find(root,"bricks_ldd"),"brickprimitives");

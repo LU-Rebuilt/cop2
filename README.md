@@ -32,6 +32,13 @@ The separate `shared` CMake project exposes `lu::brick` using pinned lu-assets r
 It is staged here for private development and can consume an existing lu_assets target. The public library
 has not changed. Build with `-DCOP2_TRACING=OFF` to omit Embree for the plain path.
 
+Use `--materials` for the material pass alone. In TOML set `base_client` to the clean reference client
+to enable Toolbox corrections for unchanged palette entries. The effective client always supplies
+geometry and colors. Without a baseline, stock corrections are skipped to avoid overriding custom colors.
+`variation` is a percentage (default 5) and `seed` is a nonnegative integer (default 0).
+The palette tables in src/materials.cpp adapt DarkflameServer's UgcPalette.cpp, revision 4d2c9071,
+under AGPL-3.0, based on LU Toolbox.
+
 For experimental collision configure with `-DLU_BRICK_COLLISION=ON` and add `--collision model.hkx`
 to a build. This emits one fixed, unaccelerated mesh using all original LOD0 triangles, including transparent
 ones. The SDK reader verifies the serialized geometry. Native client and server behavior remains unverified.
