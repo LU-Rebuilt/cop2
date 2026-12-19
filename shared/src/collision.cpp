@@ -47,8 +47,7 @@ void require(bool ok, const char* message) {
     if (!ok) throw std::runtime_error(std::string("HKX: ") + message);
 }
 
-void verify(const Model& model, const std::vector<std::uint8_t>& output) {
-    const auto result = Hkx::HkxFile{}.Parse(output.data(), output.size());
+const Hkx::ShapeInfo& verify_body(const Hkx::ParseResult& result) {
     if (!result.success) throw std::runtime_error("HKX readback: " + result.error);
     require(result.pointerSize == 4 && result.fileVersion == 7 &&
             result.havokVersion == "Havok-7.1.0-r1", "unexpected packfile layout");
@@ -60,7 +59,10 @@ void verify(const Model& model, const std::vector<std::uint8_t>& output) {
     const auto& body = system.rigidBodies.front();
     require(body.motion.type == Hkx::MotionType::Fixed && body.mass == 0, "body is not fixed");
     require(body.material.responseType == 1, "invalid contact response");
-    const auto& shape = body.shape;
+    return body.shape;
+}
+
+void verify(const Model& model, const Hkx::ShapeInfo& shape) {
     require(shape.className == "hkpStorageExtendedMeshShape", "missing triangle mesh");
     std::size_t vertex = 0, triangle = 0;
     for (const auto& part : model.lods.front()) {
@@ -80,12 +82,16 @@ void verify(const Model& model, const std::vector<std::uint8_t>& output) {
             "unexpected extra geometry");
 }
 
-void build(const Model& model, const fs::path& file) {
-    Hkx::ParseResult physics;
+auto& fixed_body(Hkx::ParseResult& physics) {
     auto& system = physics.physicsData.emplace_back().systems.emplace_back();
     auto& body = system.rigidBodies.emplace_back();
     body.motion.type = Hkx::MotionType::Fixed;
     body.material.responseType = 1; // RESPONSE_SIMPLE_CONTACT, as on stock LU static props
+    return body;
+}
+
+void build(const Model& model, Hkx::ParseResult& physics) {
+    auto& body = fixed_body(physics);
     auto& shape = body.shape;
     shape.type = Hkx::ShapeType::ExtendedMesh;
     shape.className = "hkpStorageExtendedMeshShape";
@@ -119,21 +125,83 @@ void build(const Model& model, const fs::path& file) {
     require(std::isfinite(radius) && radius <= 1e30f, "geometry exceeds writer bounds");
     shape.numVertices = static_cast<std::int32_t>(vertices);
     shape.numTriangles = static_cast<std::int32_t>(triangles);
-    Hkx::HkxWriter writer;
-    if (!writer.Write(file, physics)) throw std::runtime_error("HKX: " + writer.GetError());
 }
-} // namespace
 
-std::vector<std::uint8_t> write_collision(const Model& model) {
-    validate(model);
+std::vector<std::uint8_t> serialize(Hkx::ParseResult& physics) {
     const Scratch scratch;
-    build(model, scratch.path);
+    Hkx::HkxWriter writer;
+    if (!writer.Write(scratch.path, physics)) throw std::runtime_error("HKX: " + writer.GetError());
     std::ifstream in(scratch.path, std::ios::binary | std::ios::ate);
     const auto size = static_cast<std::streamoff>(in.tellg());
     require(size > 0 && size <= std::numeric_limits<std::int32_t>::max(), "invalid output length");
     std::vector<std::uint8_t> output(static_cast<std::size_t>(size));
     require(bool(in.seekg(0).read(reinterpret_cast<char*>(output.data()), size)), "incomplete output");
-    verify(model, output);
+    return output;
+}
+
+Hkx::Vector4 vector4(Vec3 value) { return {value[0],value[1],value[2],0}; }
+Vec3 xyz(Hkx::Vector4 value) { return {value.x,value.y,value.z}; }
+} // namespace
+
+std::vector<std::uint8_t> write_collision(const Model& model) {
+    validate(model);
+    Hkx::ParseResult physics;
+    build(model, physics);
+    auto output = serialize(physics);
+    verify(model, verify_body(Hkx::HkxFile{}.Parse(output.data(), output.size())));
+    return output;
+}
+
+std::vector<std::uint8_t> write_boxes(std::span<const CollisionBox> boxes) {
+    // hkpListShape has eight 32-bit words of enabled children.
+    require(!boxes.empty() && boxes.size() <= 256, "expected 1 to 256 boxes");
+    Hkx::ParseResult physics;
+    auto& body = fixed_body(physics);
+    auto& list = body.shape;
+    list.type = Hkx::ShapeType::List;
+    Vec3 lo{1e30f,1e30f,1e30f}, hi{-1e30f,-1e30f,-1e30f};
+    for (const auto& [center, half] : boxes) {
+        for (int i = 0; i < 3; ++i) {
+            const auto a = center[i] - half[i], b = center[i] + half[i];
+            require(half[i] > 0 && a < b && a >= -1e30f && b <= 1e30f,
+                    "invalid or unrepresentable box bounds");
+            lo[i] = std::min(lo[i], a);
+            hi[i] = std::max(hi[i], b);
+        }
+        auto& wrapper = list.children.emplace_back();
+        wrapper.type = Hkx::ShapeType::ConvexTranslate;
+        wrapper.translation = vector4(center);
+        auto& box = wrapper.children.emplace_back();
+        box.type = Hkx::ShapeType::Box;
+        box.halfExtents = vector4(half);
+    }
+    Vec3 center{}, half{}, far{};
+    for (int i = 0; i < 3; ++i) {
+        center[i] = (lo[i]+hi[i]) * 0.5f;
+        half[i] = std::max(hi[i]-center[i], center[i]-lo[i]);
+        if (center[i]-half[i] > lo[i] || center[i]+half[i] < hi[i])
+            half[i] = std::nextafter(half[i], std::numeric_limits<float>::infinity());
+        far[i] = std::max(std::abs(lo[i]), std::abs(hi[i]));
+    }
+    list.listAabbCenter = vector4(center);
+    list.listAabbHalfExtents = vector4(half);
+    body.motion.motionState.objectRadius = std::hypot(far[0], far[1], far[2]);
+    auto output = serialize(physics);
+    const auto result = Hkx::HkxFile{}.Parse(output.data(), output.size());
+    const auto& shape = verify_body(result);
+    require(shape.type == Hkx::ShapeType::List && shape.children.size() == boxes.size() &&
+            shape.numDisabledChildren == 0, "invalid compound children");
+    require(xyz(shape.listAabbCenter) == center && xyz(shape.listAabbHalfExtents) == half,
+            "compound bounds mismatch");
+    for (std::size_t i = 0; i < boxes.size(); ++i) {
+        const auto& child = shape.children[i];
+        require(child.type == Hkx::ShapeType::ConvexTranslate &&
+                xyz(child.translation) == boxes[i].center && child.children.size() == 1,
+                "compound translation mismatch");
+        const auto& box = child.children.front();
+        require(box.type == Hkx::ShapeType::Box && xyz(box.halfExtents) == boxes[i].half_extents,
+                "compound box mismatch");
+    }
     return output;
 }
 } // namespace lu::brick

@@ -70,6 +70,19 @@ with tempfile.TemporaryDirectory(prefix="cop2-tests-") as tmp:
         assert proc.returncode == 130 and not stdout and b"canceled" in stderr, (proc.returncode, stderr)
         assert out.read_bytes() == reference[0]
     assert not list(d.glob(".cop2-*"))
+    if "Experimental:" in subprocess.check_output([exe, "--help"], text=True):
+        hkx = d / "model.hkx"
+        variants = set()
+        for spec in ("# mesh", "collision_boxes=[[-3,0,-1,3,5,1]]",
+                     "collision_boxes=[[-3,0,-1,-2,5,1],[2,0,-1,3,5,1]]"):
+            cfg.write_text(spec)
+            call(*build, "--collision", hkx)
+            variants.add(hkx.read_bytes())
+            assert out.read_bytes() == reference[0]
+        assert len(variants) == 3
+        cfg.write_text("collision_boxes=[[0,0,0,0,1,1]]")
+        call(*build, "--collision", hkx, error="HKX")
+        assert hkx.read_bytes() in variants and out.read_bytes() == reference[0]
     if args.dragon:
         cfg.write_text("threads=4\n")
         build[1] = root / "3724_lego_dragon_sculpture.lxfml"

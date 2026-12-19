@@ -40,7 +40,7 @@ void read_config(Options& o) {
             o.visibility.density = static_cast<float>(*node.value<double>());
         } else if (name == "ground" && node.is_number()) {
             o.visibility.ground = static_cast<float>(*node.value<double>());
-        } else if (name == "visibility_boxes" && node.is_array()) {
+        } else if ((name == "visibility_boxes" || name == "collision_boxes") && node.is_array()) {
             for(auto& row:*node.as_array()) {
                 if(!row.is_array() || row.as_array()->size()!=6)
                     throw std::invalid_argument("box needs min XYZ and max XYZ");
@@ -50,7 +50,11 @@ void read_config(Options& o) {
                     if(!n) throw std::invalid_argument("invalid box coordinate");
                     (i<3?b.lo:b.hi)[i%3]=static_cast<float>(*n);
                 }
-                o.visibility.protected_spaces.push_back(b);
+                if(name=="collision_boxes") o.collision_boxes.push_back(b);
+                else o.visibility.protected_spaces.push_back(b);
+            }
+            if(name=="collision_boxes" && o.collision_boxes.empty()) {
+                throw std::invalid_argument("empty collision_boxes");
             }
         } else if (name == "client" && node.is_string()) {
             o.client = o.config.parent_path() / fs::u8path(node.as_string()->get());

@@ -107,9 +107,20 @@ void process(const cop2::Options& o,const std::vector<std::uint8_t>& input,cop2:
         if (o.command == "build") {
 #ifdef COP2_COLLISION
             if (!o.collision.empty()) {
-                const auto hkx = write_collision(model);
+                std::vector<CollisionBox> boxes;
+                for(auto& b:o.collision_boxes) {
+                    auto& shape=boxes.emplace_back();
+                    for(int axis=0;axis<3;++axis) {
+                        shape.center[axis]=b.lo[axis]*.5f+b.hi[axis]*.5f;
+                        shape.half_extents[axis]=b.hi[axis]*.5f-b.lo[axis]*.5f;
+                    }
+                    result["collisionBoxes"].push_back({b.lo,b.hi});
+                }
+                const auto hkx = boxes.empty()?write_collision(model):write_boxes(boxes);
                 result["collisionBytes"] = hkx.size();
-                model.warnings.emplace_back("Experimental fixed LOD0 mesh without MOPP. Native collision unverified.");
+                model.warnings.emplace_back(boxes.empty()?
+                    "Experimental fixed LOD0 mesh without MOPP. Native collision unverified.":
+                    "Experimental authored box compound. Native collision unverified.");
                 outputs.stage(o.collision, hkx);
             }
 #endif
@@ -208,7 +219,7 @@ int main(int argc, char** argv) {
                      "Visibility: --hsr [--mask FILE.json]\n"
 #endif
 #ifdef COP2_COLLISION
-                     "Experimental: --collision FILE.hkx (fixed LOD0 mesh without MOPP)\n"
+                     "Experimental: --collision FILE.hkx (LOD0 mesh or configured collision_boxes)\n"
 #endif
                      ;
         return 0;
