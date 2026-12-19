@@ -249,7 +249,10 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
         }
         std::string label=o.lighting?"BAKE  ":"HSR  ";
         label+=gpu_used?(cpu?"GPU + CPU":"GPU"):"CPU";
-        label+="  "+std::to_string(std::llround(ms))+" MS";
+        auto elapsed=std::to_string(std::llround(ms));
+        if(elapsed.size()<4) elapsed.insert(0,4-elapsed.size(),'0');
+        elapsed.insert(elapsed.size()-3,".");
+        label+="  "+elapsed+" S";
         if(!device.empty()) {
             for(char& c:device) if(c>='a'&&c<='z') c-=32;
             label+="  "+device;

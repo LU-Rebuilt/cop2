@@ -199,6 +199,7 @@ once to the original LOD0. Share the projection, pose, framing and scale across 
 “To our comparison breakdown image, let's add the bake device and bake time.” — Christopher, 2026-12-19.
 Show the actual tracing backend and combined HSR and lighting time across all LODs under the
 optimized title. Exclude icon rendering, collision and export. Keep the Final panel unchanged.
+“Let's do seconds instead of ms” — Christopher, 2026-12-19. Display seconds to three decimal places.
 
 | Left | Center | Right |
 | --- | --- | --- |
