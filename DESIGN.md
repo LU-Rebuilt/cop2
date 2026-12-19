@@ -180,11 +180,17 @@ generated collision until a controlled in-game test proves the intended HKX is u
 
 ### UGC images
 
-Match the pinned [Squareville UGC renderer](REFERENCE-AUDIT.md#ugc-render-reference) for BrickBuild, Car and
-Rocket. Select the highest-detail available geometry. Preserve preset orientation, roll, perspective, materials,
-lighting and alpha. Fit the camera to projected geometry without changing the exported model. Support automatic
+Use the pinned [Squareville UGC renderer](REFERENCE-AUDIT.md#ugc-render-reference) for BrickBuild, Car and
+Rocket. Select the highest-detail available geometry. Preserve preset orientation, roll, perspective, light
+directions, energies, colors and alpha. Fit the camera to projected geometry without changing the exported model. Support automatic
 framing, explicit camera overrides, configurable size, antialiasing, soft shadows and transparent edges.
 Target transparent PNG and game-ready DDS. The ordinary inventory item renderer is deferred.
+
+“Let's try softer shadows, LU's colored fresnel rim, 20% roughness and no ambient reflections.”
+— Christopher, 2026-12-19. The main sun spans 24° across all presets. Rocket retains its 15° fill.
+Use the LU base-color Fresnel term, diffuse ambient visibility and direct highlights at 0.20 roughness
+for both opaque and transparent surfaces. Omit the specular environment ray. These choices apply to
+standalone icons, integrated icons and the Final panel.
 
 For integrated builds, retain the equivalents of the reference's Lit and Glow attributes until rendering
 finishes. Rendering a serialized NIF alone can lose this distinction. The three render presets do not imply

@@ -67,6 +67,25 @@ int main() try {
     require(bench==render(lod,settings,"Car",32,8),"shared camera and sun");
     require(bench!=render(lod,settings,"Rocket",32,8),"distinct Rocket preset");
 
+    // Face away from the sun. A grazing red surface gets a colored rim even in shadow.
+    auto grazing=lod;
+    for(auto& v:grazing[0].vertices) {
+        v.normal={0,-.98f,.2f};
+        v.color={1,0,0,0};
+    }
+    auto rim=render(grazing,settings,"BrickBuild",32,16,1.25f,&camera);
+    require(rim[center]>150 && !rim[center+1] && !rim[center+2],"colored Fresnel in shadow");
+    // A black surface with an unobstructed mirror direction has no white environment term.
+    for(auto& v:grazing[0].vertices) {
+        v.position={v.position[0],0,v.position[1]};
+        v.normal={0,-1,0};
+        v.color={0,0,0,0};
+    }
+    cop2::CameraOverride below{{0,1,0},{0,0,1},50};
+    auto black=render(grazing,settings,"BrickBuild",32,16,1.25f,&below);
+    require(black[center+3]==255 && !black[center] && !black[center+1] && !black[center+2],
+            "no ambient reflection");
+
     for (auto& v:card.vertices) v.glow={0,0,.25f};
     require(front()[center+2]==255,"emission strength");
     card.surface=Surface::Transparent;

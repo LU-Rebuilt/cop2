@@ -18,12 +18,13 @@ Rig rig_for(std::string_view preset) {
     std::string name(preset);
     for (char& c : name) if (c>='A' && c<='Z') c+='a'-'A';
     const float degree=std::numbers::pi_v<float>/180.f;
+    const float key_min_cos=std::cos(12*degree); // 24 degree diameter for softer shadows.
     if (name=="car" || name=="brickbuild")
         return {{{-.756203f,-.334462f,-.562398f},{-.259540f,.942306f,-.211419f},50},
-                {{{.228931f,.769358f,.596388f},{2.5f,2.5f,2.5f},std::cos(4*degree)}}};
+                {{{.228931f,.769358f,.596388f},{2.5f,2.5f,2.5f},key_min_cos}}};
     if (name=="rocket")
         return {{{-.337619f,-.715482f,-.611636f},{.911378f,-.410964f,-.022336f},35},
-                {{{.896296f,.235753f,.375597f},Vec3{1,.938685f,.930111f}*2,std::cos(4*degree)},
+                {{{.896296f,.235753f,.375597f},Vec3{1,.938685f,.930111f}*2,key_min_cos},
                  {{-.743997f,.021427f,.667839f},Vec3{.313988f,.603827f,1}*.22f,std::cos(7.5f*degree)}}};
     throw std::invalid_argument("unknown UGC preset (expected BrickBuild, Car or Rocket)");
 }
@@ -114,9 +115,9 @@ Vec3 shade(const Scene& scene, const Rig& rig, const Hit& hit, Vec3 p, Vec3 view
     const Vec3 env=diffuse(n,key);
     if (dot(env,hit.normal)>0)
         radiance=radiance+albedo*(world*visibility(scene,from,env));
-    const auto reflected=n*(2*nv)-view;
-    if (dot(reflected,hit.normal)>0)
-        radiance=radiance+Vec3{1,1,1}*(world*fresnel(nv)*visibility(scene,from,reflected));
+    // LU NativeFresnel multiplies the base color independently of direct specular.
+    const float rim=.8f*(.1f+.9f*std::pow(1.f-nv,3.5f));
+    radiance=radiance+albedo*rim;
     for (const auto& sun:rig.suns) {
         key=mix64(key);
         const auto light=around(sun.direction,1-(1-sun.min_cos)*random01(key),random01(key^1));
@@ -124,7 +125,7 @@ Vec3 shade(const Scene& scene, const Rig& rig, const Hit& hit, Vec3 p, Vec3 view
         if (nl<=0 || dot(hit.normal,light)<=0) continue;
         const float visible=visibility(scene,from,light);
         if (visible==0) continue;
-        const auto spec=highlight(n,view,light,nv,nl,glass?.15f:.1576f);
+        const auto spec=highlight(n,view,light,nv,nl,.20f);
         radiance=radiance+(albedo*(nl/std::numbers::pi_v<float>)+Vec3{spec,spec,spec})*sun.energy*visible;
     }
     return radiance;
