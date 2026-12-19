@@ -159,6 +159,8 @@ void process(const cop2::Options& o,const std::vector<std::uint8_t>& input,cop2:
             if(!o.icon.empty()) image(o,model.lods[0],outputs,result);
 #endif
             const auto nif = write_nif(model);
+            // LU Renderer dispatches Sxx_ prefixes only for Multishader assets.
+            result["renderComponent"]={{"shader_id",100}};
             result["shapes"] = nif.shapes;
             result["nifBytes"] = nif.bytes.size();
             result["nifCrc32"] = crc32_z(0,nif.bytes.data(),nif.bytes.size());

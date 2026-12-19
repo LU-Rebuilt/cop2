@@ -2,7 +2,7 @@
 # unrelated headers, CMake exports and examples with the default install.
 include(FetchContent)
 install(TARGETS cop2 RUNTIME DESTINATION bin COMPONENT COP2Runtime)
-install(FILES LICENSE NOTICES.md tests/fixtures/paired.lxfml
+install(FILES LICENSE CLI.md NOTICES.md tests/fixtures/paired.lxfml
     DESTINATION share/cop2 COMPONENT COP2Runtime)
 
 function(cop2_notices dependency)

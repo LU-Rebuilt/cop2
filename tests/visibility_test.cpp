@@ -21,6 +21,18 @@ int main() try {
     require(primary.removed==1 && primary.hidden[0][0],"primary enclosed and tip");
     v.bounces=4;
     require(!classify(targets,walls,s,v).removed,"bounce out bottom");
+    // Close the bottom with a larger plate below the walls. Rays must
+    // bounce off the ceiling, travel down the shaft, then exit sideways.
+    auto bend=walls;
+    auto& floor=bend.emplace_back();
+    floor.vertices={{{-4,-1.5f,-4}},{{4,-1.5f,-4}},{{4,-1.5f,4}},{{-4,-1.5f,4}}};
+    floor.indices={0,1,2,2,3,0};
+    require(!classify(targets,bend,s,v).removed,"bent passage");
+    for(auto& vertex:floor.vertices) vertex.position[1]=-1.025f;
+    auto slit=v;
+    slit.paths=256;
+    slit.bounces=8;
+    require(!classify(targets,bend,s,slit).removed,"narrow slit");
     v.ground=-1;
     require(classify(targets,walls,s,v).removed==1,"ground");
     v.ground.reset();

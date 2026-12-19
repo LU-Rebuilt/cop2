@@ -1,7 +1,7 @@
 # COP2
 
 Content Optimization Pipeline 2 is a headless command-line processor in development for LU brick models
-on Windows and Linux. It builds plain multi-LOD NIFs from trusted LXF and LXFML models. See
+on Windows and Linux. It builds plain and optimized multi-LOD NIFs from trusted LXF and LXFML, bakes lighting and produces UGC images. See the [CLI guide](CLI.md) and
 [progress](STATUS.md) for verified capabilities and next steps.
 
 ## Build and inspect
@@ -16,11 +16,13 @@ cmake --build build-local
 ctest --test-dir build-local --output-on-failure
 ./build-local/cop2 inspect tests/fixtures/paired.lxfml
 ./build-local/cop2 build model.lxf --client ./Client --output model.nif --report model.json
+./build-local/cop2 build model.lxf --client ./Client --output optimized.nif --optimize --icon preview.png
+cmake --build build-local --target cop2_package
 ```
 
 The CLI writes one JSON object to stdout. It counts parsed bricks, parts, distinct part design IDs,
 multi-bone parts, nonzero decoration slots by part and unmodeled entries reported by the reader.
-Exit codes are 0 for a completed inventory, 1 for a read or parse failure and 2 for usage errors.
+Exit codes are 0 for success, 1 for a failed job, 2 for usage errors and 130 for cancellation.
 Use `inspect MODEL --client DIR` for geometry counts and bounds without writing a NIF. The client root
 or its res directory must contain brickdb.zip and brickprimitives. Supply `--replace` to overwrite existing
 outputs. Parent directories must already exist. Use `--config settings.toml` to set `client` relative to the
@@ -40,7 +42,7 @@ The palette tables in src/materials.cpp adapt DarkflameServer's UgcPalette.cpp, 
 under AGPL-3.0, based on LU Toolbox.
 
 For experimental collision configure with `-DLU_BRICK_COLLISION=ON` and add `--collision model.hkx`
-to a build. This emits one fixed, unaccelerated mesh using all original LOD0 triangles, including transparent
+to a build. Without configured collision boxes this emits one fixed, unaccelerated mesh using all original LOD0 triangles, including transparent
 ones. The SDK reader verifies the serialized geometry. Native client and server behavior remains unverified.
 
 Licensed under the [GNU Affero General Public License v3.0](LICENSE).
@@ -52,8 +54,8 @@ Licensed under the [GNU Affero General Public License v3.0](LICENSE).
 - [Reference audit](REFERENCE-AUDIT.md) records the source revisions, measured presets, implementation gaps and limits.
 - [Open decisions](OPEN-QUESTIONS.md) tracks unresolved choices separately from the agreed design.
 
-The first deliverable is a plain LXF or LXFML to NIF conversion on Windows and Linux. Studio can integrate
-that path while optimization proceeds independently.
+Plain and optimized builds share a NIF writer. For Studio integration set RenderComponent.shader_id
+to 100 so the renderer resolves the exported shader prefixes. See the [CLI guide](CLI.md).
 
 ## Ownership
 

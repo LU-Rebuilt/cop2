@@ -39,6 +39,7 @@ with tempfile.TemporaryDirectory(prefix="cop2-tests-") as tmp:
     for threads in (1, 2):
         cfg.write_text(f"threads={threads}\nmax_rays=10000000\n")
         info = call(*build, "--icon", icon)
+        assert info["renderComponent"]["shader_id"] == 100
         assert info == json.loads(report.read_bytes())
         assert info["resourceCrc32"]["materials.xml"] and info["peakResidentBytes"]
         assert info["bake"][0]["rays"] and info["hsr"][0]["removed"]

@@ -41,7 +41,7 @@ LOD separately in the asset viewer and check boundaries. An LOD0-only zone previ
 ### Studio integration can start here
 
 In a disposable project, preserve the source under `res/BrickModels` and the NIF under `res/mesh`. Allocate
-a new LOT and a separate render component ID. Register a visual prop in `Objects`, `RenderComponent` and
+a new LOT and a separate render component ID. Set RenderComponent.shader_id to 100 for Multishader. Register a visual prop in `Objects`, `RenderComponent` and
 `ComponentsRegistry` type 2. Verify `render_asset` and the relative `LXFMLFolder`. Rebuild client FDB and
 server content data from one source revision. Preserve player state.
 

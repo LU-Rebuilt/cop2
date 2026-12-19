@@ -16,9 +16,9 @@ These items are unresolved. The [development plan](DEVELOPMENT.md) identifies th
 | Physics | Which collision representations and packfile versions work for the target client and server? | Prove authored collision switches independently of the model. Check MOPP data, list bounds and filter settings. |
 | Release | Numeric tolerances, CPU and memory targets, image comparison rules and deterministic output guarantees | Establish the baseline on both platforms before assigning thresholds. |
 
-## CLI examples for review
+## CLI examples
 
-These examples preserve the intended workflows while the command syntax remains open. They are not runnable yet.
+These examples are implemented in the [development CLI](CLI.md). The collision example requires an HKX-enabled build.
 The complete build example keeps the UGC preset explicit. The settings file can provide the client root.
 
 ```text

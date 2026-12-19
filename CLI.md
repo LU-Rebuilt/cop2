@@ -1,0 +1,114 @@
+# Using COP2 0.1
+
+Use a **trusted** LXF or LXFML and a single assembled LU client. Apply the mod overlay before building.
+The clean client is optional and used only to identify unchanged colors. COP2 reads the inputs in place.
+It does not install the result, assign a LOT, change a database or manage source history.
+
+## First build
+
+Extract the distribution. From its directory run the following with your own paths. In PowerShell
+use `.\bin\cop2.exe` for the executable. Create the output directory first.
+
+```sh
+./bin/cop2 inspect bench.lxfml --client ./Client
+./bin/cop2 build bench.lxfml --client ./Client --output bench.nif --report plain.json
+./bin/cop2 build bench.lxfml --client ./Client --output bench.nif --replace --optimize --mask hidden.json --icon bench.png --preset BrickBuild --report optimized.json
+./bin/cop2 render bench.nif --output standalone.dds --preset BrickBuild
+```
+
+The first build retains every source face. Rebuild from the same original after edits. Add
+`--replace` for an intentional overwrite. Files stage next to the destinations. A failed publication
+tries to restore previous outputs. This is not crash-atomic across multiple files. Give concurrent jobs
+different destinations. Retain the input and configuration alongside the project sources.
+
+### Registering the model in Studio
+
+Use the report's `renderComponent.shader_id` (100, Multishader) on the RenderComponent for the
+final asset path relative to res. LU Renderer uses the S01, S19, S72 and S88 mesh prefixes only
+for registered Multishader assets. A loose file can silently preview with shader 1. For an unsaved
+Studio preview supply an equivalent in-memory asset mapping. Check the deployed shader table if
+a project modifies the standard IDs. Studio owns those records, the LOT and the source link.
+
+### What to enable
+
+- `--optimize` applies materials, HSR, vertex lighting and opaque mesh reordering. Use `--materials`,
+  `--hsr` and `--bake` independently to isolate a change. The collision builder always receives the
+  original geometry. A mask is JSON indexed by LOD, original mesh, then original triangle. 1 means removed.
+- `--super-emissive` enables lighting and writes shader 19 on opaque meshes with emitted or received
+  light. Use with `--optimize` for the full pipeline. Ordinary glow retains shader 72.
+- `--icon` during build preserves the separate linear glow attribute. `render` takes a trusted static LU
+  NIF and uses its highest detail. Serialized models can lose that attribute. Texture layers and animated
+  assets are outside this preview path. Choose BrickBuild (default), Car or Rocket. Output is straight-alpha
+  PNG or single-level BC3/DXT5 DDS. Item inventory rendering is deferred.
+- `--collision prop.hkx` in a collision-enabled build exports an **experimental** fixed LOD0 mesh
+  without MOPP acceleration. Set `collision_boxes` to replace that shape with an authored compound.
+  Use one to 256 axis-aligned boxes. Verify response in the target client and server before deployment.
+
+## Settings
+
+Pass a flat TOML file with `--config project.toml`. Omit unwanted lines. Paths inside the file are
+relative to it. Command-line `--client` wins. Values below are development defaults except commented examples.
+
+```toml
+# client = "./Client"
+# base_client = "./Clean"
+ranges = [0, 50, 100, 10000]
+seed = 0
+threads = 0
+variation = 5
+correct_colors = true
+density = 16
+paths = 16
+bounces = 8
+# ground = 0
+# visibility_boxes = [[-1, 0, -1, 1, 3, 1]]
+# collision_boxes = [[-3, 0, -1, -2, 5, 1], [2, 0, -1, 3, 5, 1]]
+ao_samples = 64
+ao_distance = 5
+glow_strength = 3
+smooth = true
+resolution = 128
+samples = 16
+framing = 1.03
+# camera = [0, 0, -1, 0, 1, 0, 50]
+max_input_bytes = 67108864
+max_vertices = 12000000
+max_triangles = 12000000
+# max_rays = 10000000
+```
+
+Distances and positions use model coordinates, Y up. Boxes take min XYZ followed by max XYZ.
+Camera takes forward XYZ, up XYZ and lens in mm. Framing multiplies the fit distance (minimum 1).
+Resolution is square with a 4096 pixel cap. Image samples range from 1 to 1024 per pixel.
+Threads zero selects logical processor count. Explicit counts may only lower it.
+
+HSR takes at least seven points on each eligible triangle and scales the count with area in square LU
+units. Each point can trace up to 16 paths at the default, each with a primary segment plus eight
+diffuse bounces. This combines SDK path counts with the Toolbox bounce budget. The development
+density was selected after comparing the bench, car and rocket. Any sky path or protected space
+before the next obstruction keeps the triangle. The horizontal ground blocks downward escape.
+Transparent surfaces are excluded. Finite sampling can miss tiny openings. Review the mask on
+important models. Guardrails reject over one million points on a face, over 1024 paths per point,
+over 64 bounces or over 4096 lighting samples per vertex.
+
+Lighting starts with sRGB vertex colors decoded to linear RGB. A finite-distance cosine hemisphere
+estimates both visibility and direct irradiance from visible glow. Smoothing mixes each result
+halfway toward its normal-weighted neighborhood within the mesh. The surface color multiplies
+visibility plus received light, with source glow as a per-channel floor. Store RGB in sRGB.
+For shader 19, alpha is the clamped maximum channel of source glow plus reflected emitter light.
+Only original emitters cast light. Transparent surfaces keep their opacity and skip baking.
+This is a direct lighting approximation. Native appearance is still under test.
+
+## Running jobs
+
+Standard output contains a single JSON report on success. `--report` writes the same JSON.
+Resource CRC32 entries identify the decoded palette and each used primitive by LOD/design/subpart.
+These checksums aid reproduction. Keep the original client revision and TOML as well. Timings exclude
+publication. Peak memory is resident process memory sampled before report serialization. Warnings
+record fallback behavior. Exit 1 indicates a failed job, 2 invalid arguments or settings, 130 cancellation.
+Ctrl+C is cooperative. Long reads and serialization may finish before cancellation is observed.
+
+The byte and geometry limits above can be lowered. `max_rays` is an optional positive shared budget
+across HSR, lighting and image tracing. Exhaustion aborts the job. It adds atomic accounting overhead.
+Keep separate process memory and time limits on a server. The limits do not constrain every allocation
+inside the upstream readers. Do not expose this development build directly to untrusted uploads.
