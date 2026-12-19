@@ -2,6 +2,7 @@
 #include "lu/brick/model.h"
 #include "cop2/visibility.h"
 #include "cop2/lighting.h"
+#include "cop2/render.h"
 #include <filesystem>
 #include <string>
 
@@ -17,6 +18,11 @@ struct Options {
     Lighting light;
     std::filesystem::path mask;
     Visibility visibility;
+    std::filesystem::path icon;
+    std::string preset{"BrickBuild"};
+    unsigned resolution{128}, samples{16};
+    float framing{1.03f};
+    std::optional<CameraOverride> camera;
 };
 Options parse_options(int argc, char** argv);
 }

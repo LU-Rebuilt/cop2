@@ -1,0 +1,77 @@
+#include "cop2/render.h"
+#include <algorithm>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <thread>
+
+namespace {
+void require(bool ok, const char* reason) {
+    if (!ok) throw std::runtime_error(reason);
+}
+template<class Fn> void rejects(Fn fn) {
+    try { fn(); }
+    catch (const std::invalid_argument&) { return; }
+    throw std::runtime_error("expected invalid render parameters to be rejected");
+}
+}
+
+int main() try {
+    using namespace lu::brick;
+    using cop2::render;
+
+    // A 2:1 card with zero alpha in the opaque vertex channel.
+    Lod lod(1);
+    auto& card=lod.front();
+    for (Vec3 p:{Vec3{-2,-1,0},Vec3{2,-1,0},Vec3{2,1,0},Vec3{-2,1,0}})
+        card.vertices.push_back({p,{0,0,1},{.5f,.2f,.1f,0}});
+    card.indices={0,1,2,0,2,3};
+    cop2::Settings settings;
+    settings.threads=1;
+    cop2::CameraOverride camera{{0,0,-1},{0,1,0},50};
+    auto front=[&] { return render(lod,settings,"BrickBuild",32,16,1.25f,&camera); };
+    auto rgba=front();
+    constexpr auto center=4*(32*16+16);
+    require(rgba.size()==32*32*4 && rgba[center+3]==255,"opaque coverage");
+    require(rgba[center]>rgba[center+1] && rgba[center+1]>rgba[center+2],"lit RGB");
+    require(rgba[4*(32*9+16)+3]>0 && rgba[4*(32*9+16)+3]<255,"antialiased edge");
+    require(rgba[4*(32*8+16)+3]==0 && rgba[4*(32*16+2)+3]==0,"framing margin");
+    const auto bench=render(lod,settings,"brickbuild",32,8);
+    if (std::thread::hardware_concurrency()>=2) settings.threads=2;
+    require(rgba==front(),"thread determinism");
+    require(bench==render(lod,settings,"Car",32,8),"shared camera and sun");
+    require(bench!=render(lod,settings,"Rocket",32,8),"distinct Rocket preset");
+
+    for (auto& v:card.vertices) v.glow={0,0,.25f};
+    require(front()[center+2]==255,"emission strength");
+    card.surface=Surface::Transparent;
+    for (auto& v:card.vertices) v.color[3]=.5f;
+    auto glass=front();
+    require(glass[center+3]==128 && glass[center+2]<255,"transparent Lit alpha and no emission");
+    require(glass[center]==rgba[center],"straight RGB");
+    std::reverse(card.indices.begin(),card.indices.end());
+    auto back=front();
+    require(std::all_of(back.begin(),back.end(),[](auto v){return !v;}),"backface culling");
+
+    rejects([&]{ render(lod,settings,"Item"); });
+    rejects([&]{ render(lod,settings,"car",0); });
+    rejects([&]{ render(lod,settings,"car",4097); });
+    rejects([&]{ render(lod,settings,"car",32,0); });
+    rejects([&]{ render(lod,settings,"car",32,1025); });
+    rejects([&]{ render(lod,settings,"car",32,8,std::numeric_limits<float>::infinity()); });
+    rejects([&]{ render({},settings); });
+    camera.lens_mm=0;
+    rejects(front);
+    camera.lens_mm=50;
+    camera.up=camera.forward;
+    rejects(front);
+    std::stop_source cancel;
+    settings.cancel=cancel.get_token();
+    cancel.request_stop();
+    try { render(lod,settings); }
+    catch (const std::runtime_error&) { return 0; }
+    throw std::runtime_error("cancellation ignored");
+} catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+}

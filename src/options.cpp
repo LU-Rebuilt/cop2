@@ -12,10 +12,19 @@ void read_config(Options& o) {
     const auto table = toml::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
     for (auto&& [key, node] : table) {
         const std::string name(key.str());
-        if (name == "ao_samples" || name == "threads" || name == "paths" || name == "bounces") {
+        if (name=="camera" && node.is_array() && node.as_array()->size()==7) {
+            auto& c=o.camera.emplace();
+            for(int i=0;i<7;i++) {
+                auto n=node.as_array()->at(i).value<double>();
+                if(!n) throw std::invalid_argument("camera requires forward, up and lens in mm");
+                (i==6?c.lens_mm:(i<3?c.forward:c.up)[i%3])=static_cast<float>(*n);
+            }
+        } else if(name=="framing" && node.is_number()) {
+            o.framing=static_cast<float>(*node.value<double>());
+        } else if (name=="resolution" || name=="samples" || name == "ao_samples" || name == "threads" || name == "paths" || name == "bounces") {
             auto value = node.value_exact<std::int64_t>();
             if (!value || *value < 0 || *value > UINT32_MAX) throw std::invalid_argument("invalid " + name);
-            auto& dest = name=="ao_samples" ? o.light.samples : name=="threads" ? o.settings.threads :
+            auto& dest = name=="resolution" ? o.resolution : name=="samples" ? o.samples : name=="ao_samples" ? o.light.samples : name=="threads" ? o.settings.threads :
                          name=="paths" ? o.visibility.paths : o.visibility.bounces;
             dest = static_cast<unsigned>(*value);
         } else if (name == "ao_distance" && node.is_number()) {
@@ -74,7 +83,7 @@ Options parse_options(int argc, char** argv) {
     if (argc < 3) throw std::invalid_argument("expected a command and source file");
     o.command = argv[1];
     o.source = fs::u8path(argv[2]);
-    if (o.command != "build" && o.command != "inspect")
+    if (o.command != "build" && o.command != "inspect" && o.command != "render")
         throw std::invalid_argument("unknown command: " + o.command);
     std::set<std::string> seen;
     fs::path client;
@@ -94,15 +103,23 @@ Options parse_options(int argc, char** argv) {
         else if (key == "--client") client = path;
         else if (key == "--report") o.report = path;
         else if (key == "--output") o.output = path;
+        else if (key == "--icon") o.icon = path;
+        else if (key == "--preset") o.preset = argv[i];
         else if (key == "--mask") o.mask = path;
         else if (key == "--collision") o.collision = path;
         else throw std::invalid_argument("unknown option: " + key);
     }
     if (!o.config.empty()) read_config(o);
     if (!client.empty()) o.client = client;
+    if (!o.icon.empty() && o.command!="build") throw std::invalid_argument("--icon requires build");
+    if (o.command=="render") {
+        if(o.output.empty()) throw std::invalid_argument("render requires --output");
+        o.icon=o.output;
+    }
+    if (o.icon.empty() && seen.contains("--preset")) throw std::invalid_argument("--preset needs an image");
     if (!o.mask.empty() && !o.hsr) throw std::invalid_argument("--mask requires HSR");
 #ifndef COP2_TRACING
-    if (o.hsr || o.lighting) throw std::invalid_argument("optimization requires COP2_TRACING");
+    if (!o.icon.empty() || o.hsr || o.lighting) throw std::invalid_argument("optimization requires COP2_TRACING");
 #endif
     if ((o.materials || o.hsr || o.lighting) && o.command != "build") throw std::invalid_argument("processing requires build");
     if (o.command == "inspect" && !o.output.empty())
@@ -115,7 +132,7 @@ Options parse_options(int argc, char** argv) {
 #endif
         if (o.command != "build") throw std::invalid_argument("collision requires build");
     }
-    for (const auto& p : {o.report, o.output, o.collision, o.mask}) {
+    for (const auto& p : {o.report, o.output, o.collision, o.mask, o.icon}) {
         if (!p.empty() && !o.config.empty() && fs::exists(p) && fs::equivalent(p, o.config))
             throw std::invalid_argument("output would overwrite configuration");
     }

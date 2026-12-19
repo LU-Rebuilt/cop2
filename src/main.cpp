@@ -1,6 +1,7 @@
 #include "cop2/inspect.h"
 #include "cop2/options.h"
 #include "files.h"
+#include "cop2/image_io.h"
 #ifdef COP2_COLLISION
 #include "lu/brick/collision.h"
 #endif
@@ -42,17 +43,43 @@ Json geometry(const Model& model) {
     return lods;
 }
 
+#ifdef COP2_TRACING
+void image(const cop2::Options& o, const Lod& lod, cop2::Outputs& outputs,Json& result) {
+    const auto start=Clock::now();
+    auto ext=o.icon.extension().string();
+    for(auto& c:ext) if(c>='A' && c<='Z') c+='a'-'A';
+    if(ext!=".png" && ext!=".dds") throw std::invalid_argument("expected .png or .dds output");
+    auto rgba=cop2::render(lod,o.settings,o.preset,o.resolution,o.samples,o.framing,
+                          o.camera ? &*o.camera : nullptr);
+    auto bytes=(ext==".png" ? cop2::encode_png : cop2::encode_dds)(o.resolution,o.resolution,rgba);
+    outputs.stage(o.icon,bytes);
+    result["image"]={{"preset",o.preset},{"resolution",o.resolution},{"samples",o.samples},
+                     {"rgbaCrc32",crc32_z(0,rgba.data(),rgba.size())},{"bytes",bytes.size()},
+                     {"renderMs",std::chrono::duration<double,std::milli>(Clock::now()-start).count()}};
+}
+#endif
+
 void run(const cop2::Options& o) {
     const auto start = Clock::now();
     auto input = cop2::read_file(o.source, o.limits.max_input_bytes);
+    cop2::Outputs outputs(o.source, o.replace);
+    Json result;
+#ifdef COP2_TRACING
+    if(o.command=="render") {
+        std::vector<std::string> warnings;
+        auto lod=cop2::read_nif_lod(input,warnings);
+        result={{"schema",1},{"command",o.command},{"warnings",warnings}};
+        image(o,lod,outputs,result);
+    } else
+#endif
+    {
     const auto xml = read_xml(input, o.limits);
     const auto info = cop2::inspect(xml);
-    Json result = {{"versionMajor",info.version_major},{"bricks",info.bricks},{"parts",info.parts},
+    result = {{"versionMajor",info.version_major},{"bricks",info.bricks},{"parts",info.parts},
         {"designs",info.designs},{"multiBoneParts",info.multi_bone_parts},
         {"decoratedParts",info.decorated_parts},{"unmodeled",info.unmodeled},
         {"schema",1},{"command",o.command},{"inputBytes",input.size()},
         {"inputCrc32",crc32(0,input.data(),static_cast<uInt>(input.size()))}};
-    cop2::Outputs outputs(o.source, o.replace);
     if (!o.client.empty()) {
         auto model = assemble(xml, o.client, o.limits);
         model.ranges = o.ranges;
@@ -102,12 +129,16 @@ void run(const cop2::Options& o) {
                 result["processed"]=geometry(model);
             }
 #endif
+#ifdef COP2_TRACING
+            if(!o.icon.empty()) image(o,model.lods[0],outputs,result);
+#endif
             const auto nif = write_nif(model);
             result["shapes"] = nif.shapes;
             result["nifBytes"] = nif.bytes.size();
             result["nifCrc32"] = crc32_z(0,nif.bytes.data(),nif.bytes.size());
             outputs.stage(o.output, nif.bytes);
         }
+    }
     }
     result["elapsedMs"] = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-start).count();
     const auto report = result.dump() + "\n";
@@ -123,6 +154,8 @@ int main(int argc, char** argv) {
                      "cop2 build MODEL.lxf[ml] --client DIR --output MODEL.nif\n"
                      "Options: --config FILE.toml --report FILE.json --replace --materials\n"
 #ifdef COP2_TRACING
+                     "cop2 render MODEL.nif --output IMAGE.png [--preset BrickBuild|Car|Rocket]\n"
+                     "Build also supports --icon IMAGE.png or IMAGE.dds and --preset\n"
                      "Processing: --optimize or individual --materials --hsr --bake [--super-emissive]\n"
                      "Visibility: --hsr [--mask FILE.json]\n"
 #endif
