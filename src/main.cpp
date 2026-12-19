@@ -60,6 +60,10 @@ void run(const cop2::Options& o) {
     result["inputBytes"]=input.size();
     result["warnings"]=job.warnings;
     result["stageMs"]=job.stage_ms;
+    for(auto& d:job.dispatches)
+        result["dispatches"].push_back({{"pass",d.pass},{"lod",d.lod},{"backend",d.backend},
+            {"reason",d.reason},{"device",d.device},{"uploadMs",d.upload_ms},{"accelMs",d.accel_ms},
+            {"dispatchMs",d.dispatch_ms},{"readbackMs",d.readback_ms}});
     if(!job.original.empty()) {
         result["resourceCrc32"]=job.resources;
         result["materialIds"]=job.materials;
@@ -75,6 +79,8 @@ void run(const cop2::Options& o) {
     Json masks=Json::array();
     for(auto& mask:job.masks) {
         result["hsr"].push_back({{"points",mask.points},{"rays",mask.rays},{"removed",mask.removed},
+                                {"exteriorRays",mask.exterior_rays},{"restored",mask.restored},
+                                {"exteriorMs",mask.exterior_ms},
                                 {"setupMs",mask.setup_ms},{"traceMs",mask.trace_ms}});
         if(o.include_mask) masks.push_back(mask.hidden);
     }
@@ -119,6 +125,8 @@ void run(const cop2::Options& o) {
         {"maxInputBytes",o.limits.max_input_bytes},{"maxRays",o.max_rays}};
     if(o.automatic_ground) result["settings"]["ground"]="auto";
     else if(o.visibility.ground) result["settings"]["ground"]=*o.visibility.ground;
+    result["settings"]["backend"]=o.backend==cop2::Backend::Cpu?"cpu":o.backend==cop2::Backend::Gpu?"gpu":"auto";
+    result["settings"]["gpuMemoryBytes"]=o.settings.gpu_memory_bytes;
     for(auto& b:o.visibility.protected_spaces) result["settings"]["boxes"].push_back({b.lo,b.hi});
     if(o.camera) result["settings"]["camera"]={o.camera->forward,o.camera->up,o.camera->lens_mm};
     result["elapsedMs"] = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-start).count();

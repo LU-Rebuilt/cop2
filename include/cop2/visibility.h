@@ -13,6 +13,8 @@ float ground_height(const lu::brick::Model& model);
 struct Mask {
     std::vector<std::vector<std::uint8_t>> hidden;
     std::uint64_t points{}, rays{}, removed{};
+    std::uint64_t exterior_rays{}, restored{};
+    double exterior_ms{};
     double setup_ms{}, trace_ms{};
 };
 Mask classify(const lu::brick::Lod& targets,const lu::brick::Lod& blockers,

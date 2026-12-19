@@ -12,7 +12,14 @@ void read_config(Options& o) {
     const auto table = toml::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
     for (auto&& [key, node] : table) {
         const std::string name(key.str());
-        if (name=="max_rays" && node.is_integer() && node.as_integer()->get()>0) {
+        if(name=="backend" && node.is_string()) {
+            const auto& backend=node.as_string()->get();
+            if(backend=="gpu") o.backend=Backend::Gpu;
+            else if(backend=="cpu") o.backend=Backend::Cpu;
+            else if(backend!="auto") throw std::invalid_argument("backend expects auto, cpu or gpu");
+        } else if(name=="gpu_memory_bytes" && node.is_integer() && node.as_integer()->get()>0) {
+            o.settings.gpu_memory_bytes=node.as_integer()->get();
+        } else if (name=="max_rays" && node.is_integer() && node.as_integer()->get()>0) {
             o.max_rays=node.as_integer()->get();
         } else if (name=="camera" && node.is_array() && node.as_array()->size()==7) {
             auto& c=o.camera.emplace();

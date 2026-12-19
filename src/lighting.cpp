@@ -1,14 +1,11 @@
 #include "cop2/lighting.h"
 #include "trace.h"
+#include "light_samples.h"
 #include <chrono>
 #include <meshoptimizer.h>
 
 namespace cop2 {
 namespace {
-struct Sample {
-    float visibility{};
-    Vec3 received{};
-};
 void smooth(const Mesh& mesh,std::vector<Sample>& data) {
     // Only interpolate through actual topology. Split normals, separate parts
     // and material seams never share an accumulator.
@@ -65,12 +62,23 @@ BakeStats bake(Lod& lod,const Settings& s,const Lighting& l) {
                 value.visibility/=l.samples;
                 value.received=value.received*(l.strength/l.samples);
             }
-            if(l.smooth) smooth(mesh,row);
         });
     }
+    stats=compose(lod,data,l,s);
+    stats.setup_ms=Ms(ready-start).count();
+    stats.trace_ms=Ms(Clock::now()-ready).count();
+    return stats;
+}
+
+BakeStats compose(Lod& lod,Samples& data,const Lighting& l,const Settings& s) {
+    BakeStats stats;
+    if(data.size()!=lod.size()) throw std::runtime_error("lighting mesh count mismatch");
     for(std::size_t i=0;i<lod.size();++i) {
+        check_cancel(s);
         auto& m=lod[i];
-        if(data[i].empty()) continue;
+        if(data[i].empty() && m.surface==Surface::Transparent) continue;
+        if(data[i].size()!=m.vertices.size()) throw std::runtime_error("lighting vertex count mismatch");
+        if(l.smooth) smooth(m,data[i]);
         bool emit=false;
         for(std::size_t j=0;j<data[i].size();++j) {
             auto& v=m.vertices[j];
@@ -92,8 +100,6 @@ BakeStats bake(Lod& lod,const Settings& s,const Lighting& l) {
         stats.vertices+=data[i].size();
     }
     stats.rays=stats.vertices*l.samples;
-    stats.setup_ms=Ms(ready-start).count();
-    stats.trace_ms=Ms(Clock::now()-ready).count();
     return stats;
 }
 

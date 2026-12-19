@@ -1,5 +1,6 @@
 #include "cop2/visibility.h"
 #include "trace.h"
+#include "exterior.h"
 #include <chrono>
 
 namespace cop2 {
@@ -84,7 +85,8 @@ float ground_height(const lu::brick::Model& model) {
     return y;
 }
 
-Mask classify(const Lod& targets,const Lod& blockers,const Settings& s,const Visibility& v) {
+static void retain(const Scene&,const Lod&,Mask&,const Settings&,const Visibility&);
+static Mask classify_impl(const Lod& targets,const Lod& blockers,const Settings& s,const Visibility& v,bool exterior) {
     if(!std::isfinite(v.density)||v.density<0||!v.paths||v.paths>1024||v.bounces>64||
        (v.ground&&!std::isfinite(*v.ground))) throw std::invalid_argument("invalid HSR settings");
     for(auto& b:v.protected_spaces)
@@ -119,7 +121,89 @@ Mask classify(const Lod& targets,const Lod& blockers,const Settings& s,const Vis
     using Ms=std::chrono::duration<double,std::milli>;
     out.setup_ms=Ms(ready-start).count();
     out.trace_ms=Ms(Clock::now()-ready).count();
+    if(exterior) retain(scene,targets,out,s,v);
     return out;
+}
+
+Mask classify(const Lod& targets,const Lod& blockers,const Settings& s,const Visibility& v) {
+    return classify_impl(targets,blockers,s,v,false);
+}
+Mask classify_model(const Lod& lod,const Settings& s,const Visibility& v) {
+    return classify_impl(lod,lod,s,v,true);
+}
+void protect_exterior(const Lod& lod,Mask& mask,const Settings& s,const Visibility& v) {
+    if(!mask.removed) return;
+    auto start=Clock::now();
+    Scene scene(lod,s);
+    retain(scene,lod,mask,s,v);
+    mask.exterior_ms=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+}
+
+// Supplement paths leaving the surface with first hits arriving from outside.
+// This pass can only keep faces. Atomic writes allow different views to agree
+// on a triangle without allocating an additional copy of each LOD's mask.
+static void retain(const Scene& scene,const Lod& lod,Mask& mask,const Settings& s,const Visibility& v) {
+    if(!mask.removed) return;
+    auto start=Clock::now();
+    Vec3 lo{far_ray,far_ray,far_ray}, hi=lo*(-1);
+    for(auto& m:lod) for(auto index:m.indices) {
+        auto& p=m.vertices[index].position;
+        for(int k=0;k<3;++k) {
+            lo[k]=std::min(lo[k],p[k]);
+            hi[k]=std::max(hi[k],p[k]);
+        }
+    }
+    const auto center=(lo+hi)*.5f;
+    const auto radius=length(hi-lo)*.5f;
+    constexpr unsigned side=256; // Twice the default UGC image width.
+    std::atomic<std::uint64_t> rays{};
+    parallel_for(27*side,s,[&](std::size_t task) {
+        const auto view=task/side;
+        if(view==13) return;
+        auto d=unit({float(view%3)-1,float(view/3%3)-1,float(view/9)-1});
+        if(v.ground && d[1]>0) return;
+        auto u=unit(cross(d,std::abs(d[1])<.9f?Vec3{0,1,0}:Vec3{1,0,0}));
+        auto up=cross(u,d);
+        const float y=2*(float(task%side)+.5f)/side-1;
+        unsigned queries=0;
+        for(unsigned x=0;x<side;++x) {
+            auto p=center+(u*(2*(x+.5f)/side-1)+up*y-d*2)*radius;
+            if(v.ground && p[1]<=*v.ground) continue;
+            ++queries;
+            auto hit=scene.trace(p,d);
+            if(!hit || dot(hit.normal,d)>=0) continue;
+            if(v.ground && p[1]+d[1]*hit.distance<=*v.ground) continue;
+            auto& flag=mask.hidden[hit.mesh-lod.data()][hit.triangle];
+            std::atomic_ref<std::uint8_t> mark(flag);
+            if(mark.load(std::memory_order_relaxed)!=2) mark.store(2,std::memory_order_relaxed);
+        }
+        rays+=queries;
+    });
+    // Preserve both halves of a flat surface across the arbitrary split
+    // diagonal. Only direct hits seed this one-ring expansion.
+    const auto prior=mask.removed;
+    mask.removed=0;
+    for(std::size_t i=0;i<lod.size();++i) {
+        const auto& m=lod[i];
+        auto& flags=mask.hidden[i];
+        std::vector<std::uint8_t> seen(m.vertices.size());
+        for(std::size_t f=0;f<flags.size();++f) if(flags[f]==2) {
+            for(unsigned k=0;k<3;++k) seen[m.indices[3*f+k]]=1;
+            flags[f]=0;
+        }
+        for(std::size_t f=0;f<flags.size();++f) if(flags[f]) {
+            auto a=m.indices[3*f],b=m.indices[3*f+1],c=m.indices[3*f+2];
+            if(seen[a]+seen[b]+seen[c]>=2) {
+                const auto& p=m.vertices;
+                if(!v.ground || std::max({p[a].position[1],p[b].position[1],p[c].position[1]})>*v.ground)
+                    flags[f]=0;
+            }
+            mask.removed+=flags[f];
+        }
+    }
+    mask.restored=prior-mask.removed;
+    mask.exterior_rays=rays.load();
+    mask.exterior_ms=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
 }
 
 void filter(Lod& lod,const Mask& mask) {

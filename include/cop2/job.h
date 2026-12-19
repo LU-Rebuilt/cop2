@@ -8,8 +8,10 @@
 namespace cop2 {
 enum class Operation { Inspect, Build, Render };
 enum class Image { None, Png, Dds };
+enum class Backend { Auto, Cpu, Gpu };
 
 struct Request {
+    Backend backend{Backend::Auto};
     Operation operation{Operation::Build};
     std::filesystem::path client;
     lu::brick::Limits limits;
@@ -33,7 +35,14 @@ struct Geometry {
     lu::brick::Vec3 lo{}, hi{};
 };
 
+struct Dispatch {
+    std::string pass, backend, reason, device;
+    std::size_t lod{};
+    double upload_ms{}, accel_ms{}, dispatch_ms{}, readback_ms{};
+};
+
 struct Result {
+    std::vector<Dispatch> dispatches;
     Inventory inventory;
     std::map<std::string,std::uint32_t> resources;
     std::set<int> materials, designs;

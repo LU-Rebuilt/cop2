@@ -1,0 +1,24 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+
+void main() {
+    uint i=gl_GlobalInvocationID.x;
+    if(i>=params.count) return;
+    Job j=job[i];
+    vec3 n=j.b.xyz, p=offsetPoint(j.a.xyz,n);
+    uint64_t key=packUint2x32(j.data.xy);
+    vec4 value=vec4(0);
+    for(uint k=0;k<params.paths;++k) {
+        float dist;
+        uvec3 ids;
+        vec2 uv;
+        if(!traceScene(p,diffuse(n,key+k),params.distanceLimit,dist,ids,uv)) value.x+=1.;
+        else if(params.strength>0.)
+            value.yzw+=vertex[ids.x].glow.xyz*(1.-uv.x-uv.y)+
+                       vertex[ids.y].glow.xyz*uv.x+vertex[ids.z].glow.xyz*uv.y;
+    }
+    value.x/=float(params.paths);
+    value.yzw*=params.strength/float(params.paths);
+    result[i]=floatBitsToUint(value);
+}

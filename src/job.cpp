@@ -1,5 +1,9 @@
 #include "cop2/job.h"
 #include "cop2/image_io.h"
+#include "exterior.h"
+#ifdef COP2_GPU
+#include "gpu/backend.h"
+#endif
 #ifdef COP2_COLLISION
 #include "lu/brick/collision.h"
 #endif
@@ -123,18 +127,82 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     result.warnings.insert(result.warnings.end(),model.warnings.begin(),model.warnings.end());
     if(!build) return result;
 #ifdef COP2_TRACING
+    std::string fallback;
+#ifdef COP2_GPU
+    std::unique_ptr<gpu::Session> session;
+    // One full batch of LOD0 triangles at the standard HSR settings.
+    // Smaller assets lose more to cold device creation than they save.
+    const auto& top=result.original.front();
+    const auto work=o.hsr ? (top.triangles-top.transparent)*std::uint64_t(o.visibility.paths)*
+                              (1ull+o.visibility.bounces)*7 : 0ull;
+    const auto lighting_work=o.lighting ? top.vertices*std::uint64_t(o.light.samples) : 0ull;
+    if(o.backend==Backend::Auto && work+lighting_work < 16384ull*16*9*7)
+        fallback="below cold GPU crossover";
+#else
+    fallback="built without Vulkan support";
+#endif
+    auto dispatch=[&](const char* pass,std::size_t level,auto cpu,auto accelerated) {
+        check();
+        auto& d=result.dispatches.emplace_back();
+        d.pass=pass;
+        d.lod=level;
+        d.backend="cpu";
+        if(o.backend==Backend::Cpu) return cpu();
+        if(o.backend==Backend::Auto && !fallback.empty()) {
+            d.reason=fallback;
+            return cpu();
+        }
+#ifdef COP2_GPU
+        if(fallback.empty()) {
+            try {
+                if(!session) stage("device",[&]{session=std::make_unique<gpu::Session>();});
+                d.device=session->name();
+                auto value=accelerated(*session);
+                auto timings=session->timings();
+                d.backend="gpu";
+                d.upload_ms=timings.upload_ms;
+                d.accel_ms=timings.accel_ms;
+                d.dispatch_ms=timings.dispatch_ms;
+                d.readback_ms=timings.readback_ms;
+                return value;
+            } catch(const std::runtime_error& e) {
+                check();
+                if(o.backend==Backend::Gpu || (o.max_rays && o.settings.remaining_rays->load()==0)) throw;
+                fallback=e.what();
+                session.reset();
+            }
+        }
+#endif
+        if(o.backend==Backend::Gpu) throw std::runtime_error("GPU required: "+fallback);
+        d.reason=fallback;
+        return cpu();
+    };
     if(o.hsr) stage("hsr",[&] {
         if(o.automatic_ground) o.visibility.ground=ground_height(model);
         result.ground=o.visibility.ground;
         for(auto& lod:model.lods) {
-            auto mask=classify(lod,lod,o.settings,o.visibility);
+            auto mask=dispatch("hsr",result.masks.size(),
+                [&]{return classify_model(lod,o.settings,o.visibility);},
+                [&](auto& device){return device.classify(lod,lod,o.settings,o.visibility);});
+            if(result.dispatches.back().backend=="gpu") protect_exterior(lod,mask,o.settings,o.visibility);
             filter(lod,mask);
             if(!o.include_mask) mask.hidden.clear();
             result.masks.push_back(std::move(mask));
         }
     });
     if(o.lighting) stage("lighting",[&] {
-        for(auto& lod:model.lods) result.bakes.push_back(bake(lod,o.settings,o.light));
+        for(auto& lod:model.lods) {
+            auto b=dispatch("lighting",result.bakes.size(),
+                [&]{return bake(lod,o.settings,o.light);},
+                [&](auto& device){
+                    auto samples=device.lighting(lod,o.settings,o.light);
+                    auto stats=compose(lod,samples,o.light,o.settings);
+                    stats.setup_ms=device.timings().setup_ms;
+                    stats.trace_ms=device.timings().trace_ms;
+                    return stats;
+                });
+            result.bakes.push_back(b);
+        }
     });
     if(o.optimize) stage("layout",[&]{ for(auto& lod:model.lods) optimize_layout(lod); });
     if(o.hsr||o.lighting) result.processed=describe(model);
