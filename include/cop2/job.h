@@ -1,0 +1,55 @@
+#pragma once
+#include "cop2/inspect.h"
+#include "cop2/visibility.h"
+#include "cop2/lighting.h"
+#include "cop2/render.h"
+#include <set>
+
+namespace cop2 {
+enum class Operation { Inspect, Build, Render };
+enum class Image { None, Png, Dds };
+
+struct Request {
+    Operation operation{Operation::Build};
+    std::filesystem::path client;
+    lu::brick::Limits limits;
+    std::array<float,4> ranges{0,50,100,10000};
+    Settings settings;
+    bool materials{}, hsr{}, lighting{}, optimize{};
+    Lighting light;
+    Visibility visibility;
+    bool automatic_ground{}, include_mask{}, include_collision{};
+    std::vector<Box> collision_boxes;
+    Image image{};
+    std::string preset{"BrickBuild"};
+    std::uint64_t max_rays{};
+    unsigned resolution{128}, samples{16};
+    float framing{1.03f};
+    std::optional<CameraOverride> camera;
+};
+
+struct Geometry {
+    std::size_t vertices{}, triangles{}, transparent{};
+    lu::brick::Vec3 lo{}, hi{};
+};
+
+struct Result {
+    Inventory inventory;
+    std::map<std::string,std::uint32_t> resources;
+    std::set<int> materials, designs;
+    std::vector<std::string> warnings;
+    std::vector<Geometry> original, processed;
+    std::optional<float> ground;
+    std::vector<Mask> masks;
+    std::vector<BakeStats> bakes;
+    lu::brick::NifResult nif;
+    std::vector<std::uint8_t> collision, image;
+    std::uint32_t rgba_crc{};
+    int shader_id{100};
+    std::map<std::string,double> stage_ms;
+};
+
+// Synchronous. The caller owns input, resources and publication. One cache per worker.
+// Errors throw and never return a partial result. Use settings.cancel for the whole job.
+Result run_job(const Request&,std::span<const std::uint8_t>,lu::brick::ResourceCache* cache=nullptr);
+}

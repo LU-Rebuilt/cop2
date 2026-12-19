@@ -7,6 +7,7 @@
 #include "gamebryo/nif/nif_writer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <bit>
 #include <cmath>
 #include <iterator>
@@ -364,7 +365,9 @@ NifResult write_nif(const Model& model) {
     b.file.block_data[root] = std::move(node(b.name("SceneNode_Model"), groups).data());
     result.bytes = assets::nif_write(b.file);
     b.file = {};
+    const auto start=std::chrono::steady_clock::now();
     verify(model, assets::nif_parse(result.bytes));
+    result.readback_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
     return result;
 }
 

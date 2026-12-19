@@ -1,10 +1,5 @@
-#include "cop2/inspect.h"
 #include "cop2/options.h"
 #include "files.h"
-#include "cop2/image_io.h"
-#ifdef COP2_COLLISION
-#include "lu/brick/collision.h"
-#endif
 #include <nlohmann/json.hpp>
 #include <zlib.h>
 #include <algorithm>
@@ -16,7 +11,6 @@
 #include <csignal>
 #include <thread>
 #include <atomic>
-#include <set>
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
@@ -41,153 +35,76 @@ std::uint64_t peak_memory() {
 }
 using Json = nlohmann::ordered_json;
 using Clock = std::chrono::steady_clock;
-using namespace lu::brick;
 
-Json geometry(const Model& model) {
-    Json lods = Json::array();
-    for (const auto& lod : model.lods) {
-        std::size_t vertices = 0, triangles = 0, transparent = 0;
-        Vec3 lo{}, hi{};
-        bool first = true;
-        for (const auto& mesh : lod) {
-            vertices += mesh.vertices.size();
-            triangles += mesh.indices.size()/3;
-            if (mesh.surface == Surface::Transparent) transparent += mesh.indices.size()/3;
-            for (auto index : mesh.indices) {
-                const auto& p = mesh.vertices[index].position;
-                if (first) { lo = hi = p; first = false; }
-                for (int i=0; i<3; ++i) {
-                    lo[i] = std::min(lo[i],p[i]);
-                    hi[i] = std::max(hi[i],p[i]);
-                }
-            }
-        }
-        lods.push_back({{"vertices",vertices},{"triangles",triangles},{"transparentTriangles",transparent},
-                        {"min",lo},{"max",hi}});
-    }
+Json geometry(const std::vector<cop2::Geometry>& levels) {
+    Json lods=Json::array();
+    for(auto& g:levels)
+        lods.push_back({{"vertices",g.vertices},{"triangles",g.triangles},{"transparentTriangles",g.transparent},
+                        {"min",g.lo},{"max",g.hi}});
     return lods;
 }
 
-#ifdef COP2_TRACING
-void image(const cop2::Options& o, const Lod& lod, cop2::Outputs& outputs,Json& result) {
-    const auto start=Clock::now();
-    auto ext=o.icon.extension().string();
-    for(auto& c:ext) if(c>='A' && c<='Z') c+='a'-'A';
-    if(ext!=".png" && ext!=".dds") throw std::invalid_argument("expected .png or .dds output");
-    auto rgba=cop2::render(lod,o.settings,o.preset,o.resolution,o.samples,o.framing,
-                          o.camera ? &*o.camera : nullptr);
-    auto bytes=(ext==".png" ? cop2::encode_png : cop2::encode_dds)(o.resolution,o.resolution,rgba);
-    outputs.stage(o.icon,bytes);
-    result["image"]={{"preset",o.preset},{"resolution",o.resolution},{"samples",o.samples},
-                     {"rgbaCrc32",crc32_z(0,rgba.data(),rgba.size())},{"bytes",bytes.size()},
-                     {"renderMs",std::chrono::duration<double,std::milli>(Clock::now()-start).count()}};
-}
-#endif
-
-void process(const cop2::Options& o,const std::vector<std::uint8_t>& input,cop2::Outputs& outputs,Json& result) {
-    const auto xml = read_xml(input, o.limits);
-    const auto info = cop2::inspect(xml);
-    result = {{"versionMajor",info.version_major},{"bricks",info.bricks},{"parts",info.parts},
-        {"designs",info.designs},{"multiBoneParts",info.multi_bone_parts},
-        {"decoratedParts",info.decorated_parts},{"unmodeled",info.unmodeled},
-        {"schema",1},{"command",o.command},{"inputBytes",input.size()},
-        {"inputCrc32",crc32(0,input.data(),static_cast<uInt>(input.size()))}};
-    if (!o.client.empty()) {
-        auto model = assemble(xml, o.client, o.limits);
-        model.ranges = o.ranges;
-        validate(model);
-        result["resourceCrc32"]=model.resources;
-        std::set<int> colors,designs;
-        for(auto& m:model.lods.front()) {colors.insert(m.material);designs.insert(m.design);}
-        result["materialIds"]=colors;
-        result["designIds"]=designs;
-        result["lods"] = geometry(model);
-        result["warnings"] = model.warnings;
-        result["ranges"] = model.ranges;
-        if (o.command == "build") {
-#ifdef COP2_COLLISION
-            if (!o.collision.empty()) {
-                std::vector<CollisionBox> boxes;
-                for(auto& b:o.collision_boxes) {
-                    auto& shape=boxes.emplace_back();
-                    for(int axis=0;axis<3;++axis) {
-                        shape.center[axis]=b.lo[axis]*.5f+b.hi[axis]*.5f;
-                        shape.half_extents[axis]=b.hi[axis]*.5f-b.lo[axis]*.5f;
-                    }
-                    result["collisionBoxes"].push_back({b.lo,b.hi});
-                }
-                const auto hkx = boxes.empty()?write_collision(model):write_boxes(boxes);
-                result["collisionBytes"] = hkx.size();
-                model.warnings.emplace_back(boxes.empty()?
-                    "Experimental fixed LOD0 mesh without MOPP. Native collision unverified.":
-                    "Experimental authored box compound. Native collision unverified.");
-                outputs.stage(o.collision, hkx);
-            }
-#endif
-            if (o.materials) {
-                cop2::apply_materials(model, o.settings);
-                result["variation"] = o.settings.variation;
-                result["seed"] = o.settings.seed;
-            }
-            result["warnings"] = model.warnings;
-#ifdef COP2_TRACING
-            if (o.hsr) {
-                auto visibility=o.visibility;
-                if(o.automatic_ground) visibility.ground=cop2::ground_height(model);
-                if(visibility.ground) result["groundHeight"]=*visibility.ground;
-                Json masks=Json::array();
-                for(auto& lod:model.lods) {
-                    auto mask=cop2::classify(lod,lod,o.settings,visibility);
-                    result["hsr"].push_back({{"points",mask.points},{"rays",mask.rays},{"removed",mask.removed},
-                        {"setupMs",mask.setup_ms},{"traceMs",mask.trace_ms}});
-                    cop2::filter(lod,mask);
-                    if(!o.mask.empty()) masks.push_back(mask.hidden);
-                }
-                if(!o.mask.empty()) {
-                    auto text=masks.dump();
-                    outputs.stage(o.mask,{reinterpret_cast<const std::uint8_t*>(text.data()),text.size()});
-                }
-            }
-            if(o.lighting) {
-                for(auto& lod:model.lods) {
-                    auto b=cop2::bake(lod,o.settings,o.light);
-                    result["bake"].push_back({{"vertices",b.vertices},{"rays",b.rays},
-                        {"receivers",b.receivers},{"setupMs",b.setup_ms},{"traceMs",b.trace_ms}});
-                    if(o.optimize) cop2::optimize_layout(lod);
-                }
-            }
-            if(o.hsr || o.lighting) {
-                result["processed"]=geometry(model);
-            }
-            if(!o.icon.empty()) image(o,model.lods[0],outputs,result);
-#endif
-            const auto nif = write_nif(model);
-            // LU Renderer dispatches Sxx_ prefixes only for Multishader assets.
-            result["renderComponent"]={{"shader_id",100}};
-            result["shapes"] = nif.shapes;
-            result["nifBytes"] = nif.bytes.size();
-            result["nifCrc32"] = crc32_z(0,nif.bytes.data(),nif.bytes.size());
-            outputs.stage(o.output, nif.bytes);
-        }
-    }
-}
-
 void run(const cop2::Options& o) {
-    const auto start = Clock::now();
-    auto input = cop2::read_file(o.source, o.limits.max_input_bytes);
-    cop2::Outputs outputs(o.source, o.replace);
-    Json result;
-#ifdef COP2_TRACING
-    if(o.command=="render") {
-        std::vector<std::string> warnings;
-        auto lod=cop2::read_nif_lod(input,warnings);
-        result={{"schema",1},{"command",o.command},{"warnings",warnings}};
-        image(o,lod,outputs,result);
-    } else
-#endif
-    {
-        process(o,input,outputs,result);
+    auto start=Clock::now();
+    auto input=cop2::read_file(o.source,o.limits.max_input_bytes);
+    cop2::Outputs outputs(o.source,o.replace);
+    auto job=cop2::run_job(o,input);
+    auto& info=job.inventory;
+    Json result=Json::object();
+    if(o.command!="render")
+        result={{"versionMajor",info.version_major},{"bricks",info.bricks},{"parts",info.parts},
+                {"designs",info.designs},{"multiBoneParts",info.multi_bone_parts},
+                {"decoratedParts",info.decorated_parts},{"unmodeled",info.unmodeled}};
+    result["schema"]=1;
+    result["command"]=o.command;
+    result["inputBytes"]=input.size();
+    result["warnings"]=job.warnings;
+    result["stageMs"]=job.stage_ms;
+    if(!job.original.empty()) {
+        result["resourceCrc32"]=job.resources;
+        result["materialIds"]=job.materials;
+        result["designIds"]=job.designs;
+        result["lods"]=geometry(job.original);
+        result["ranges"]=o.ranges;
     }
+    if(o.materials) {
+        result["variation"]=o.settings.variation;
+        result["seed"]=o.settings.seed;
+    }
+    if(job.ground) result["groundHeight"]=*job.ground;
+    Json masks=Json::array();
+    for(auto& mask:job.masks) {
+        result["hsr"].push_back({{"points",mask.points},{"rays",mask.rays},{"removed",mask.removed},
+                                {"setupMs",mask.setup_ms},{"traceMs",mask.trace_ms}});
+        if(o.include_mask) masks.push_back(mask.hidden);
+    }
+    for(auto& b:job.bakes)
+        result["bake"].push_back({{"vertices",b.vertices},{"rays",b.rays},{"receivers",b.receivers},
+                                 {"setupMs",b.setup_ms},{"traceMs",b.trace_ms}});
+    if(!job.processed.empty()) result["processed"]=geometry(job.processed);
+    auto staging=Clock::now();
+    if(o.include_mask) {
+        auto text=masks.dump();
+        outputs.stage(o.mask,{reinterpret_cast<const std::uint8_t*>(text.data()),text.size()});
+    }
+    if(o.include_collision) {
+        for(auto& b:o.collision_boxes) result["collisionBoxes"].push_back({b.lo,b.hi});
+        result["collisionBytes"]=job.collision.size();
+        outputs.stage(o.collision,job.collision);
+    }
+    if(!job.image.empty()) {
+        outputs.stage(o.icon,job.image);
+        result["image"]={{"preset",o.preset},{"resolution",o.resolution},{"samples",o.samples},
+                         {"rgbaCrc32",job.rgba_crc},{"bytes",job.image.size()},{"renderMs",job.stage_ms.at("image")}};
+    }
+    if(o.command=="build") {
+        result["renderComponent"]={{"shader_id",job.shader_id}};
+        result["shapes"]=job.nif.shapes;
+        result["nifBytes"]=job.nif.bytes.size();
+        result["nifCrc32"]=crc32_z(0,job.nif.bytes.data(),job.nif.bytes.size());
+        outputs.stage(o.output,job.nif.bytes);
+    }
+    result["stageMs"]["staging"]=std::chrono::duration<double,std::milli>(Clock::now()-staging).count();
     result["version"]=COP2_VERSION;
     result["peakResidentBytes"]=peak_memory();
     result["inputCrc32"]=crc32_z(0,input.data(),input.size());

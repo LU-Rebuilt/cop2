@@ -1,0 +1,44 @@
+#include "cop2/job.h"
+#include "source_fixture.h"
+
+int main(int argc,char** argv) try {
+    std::string raw=R"(<LXFML versionMajor="5"><Bricks><Brick refID="4" designID="2"><Part refID="7" designID="2" materials="330" decoration="0"><Bone refID="1" transformation="1,0,0,0,1,0,0,0,1,3,-4,5"/></Part></Brick></Bricks></LXFML>)";
+    auto data=zip("IMAGE100.LXFML",raw);
+    auto dir=argc>1 ? fs::path(argv[1]) : fs::temp_directory_path()/("cop2-api-"+std::to_string(std::random_device{}()));
+    require(fs::create_directory(dir),"test directory");
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup(){ if(!path.empty()) {std::error_code ec; fs::remove_all(path,ec);} }
+    } cleanup{argc>1 ? fs::path{} : dir};
+    save(dir/"res/brickdb.zip",zip("Materials.xml",R"(<Materials><Material MatID="330" Red="25" Green="75" Blue="255" Alpha="255" MaterialType="shinyPlastic"/></Materials>)"));
+    for(int i=0;i<3;++i) save(dir/"res/BrickPrimitives"/("LOD"+std::to_string(i))/"2.g",triangle());
+    cop2::Request q;
+    q.client=dir;
+    q.settings.threads=1;
+    ResourceCache cache;
+    auto plain=cop2::run_job(q,data,&cache);
+    require(plain.nif.bytes==write_nif(assemble(read_xml(data),dir)).bytes,"plain job differs");
+    require(plain.inventory.parts==1 && plain.original.size()==3,"inventory");
+#ifdef COP2_TRACING
+    q.optimize=true;
+    q.automatic_ground=true;
+    q.include_mask=true;
+    q.image=cop2::Image::Png;
+    q.max_rays=10000000;
+    auto result=cop2::run_job(q,data,&cache);
+    auto second=cop2::run_job(q,data,&cache);
+    require(result.ground==-4 && result.masks.size()==3 && result.bakes.size()==3,"passes");
+    require(result.nif.bytes==second.nif.bytes && !result.image.empty() && result.image==second.image,"reuse");
+    if(argc>1) {
+        save(dir/"fixture.lxf",data);
+        save(dir/"api.nif",result.nif.bytes);
+        save(dir/"api.png",result.image);
+    }
+    q.max_rays=1;
+    rejects([&]{cop2::run_job(q,data);},"ray budget");
+#endif
+    std::stop_source stop;
+    q.settings.cancel=stop.get_token();
+    stop.request_stop();
+    rejects([&]{cop2::run_job(q,data);},"canceled");
+} catch(const std::exception& e) {std::cerr<<e.what();return 1;}

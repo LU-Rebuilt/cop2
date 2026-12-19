@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <span>
 #include <string>
 #include <stop_token>
@@ -40,8 +41,24 @@ struct Limits {
     std::stop_token cancel;
 };
 std::vector<std::uint8_t> read_xml(std::span<const std::uint8_t> source, const Limits& limits = {});
-Model assemble(std::span<const std::uint8_t> xml, const std::filesystem::path& client, const Limits& limits = {});
+// Reuse on one worker at a time. Directory entries and selected file contents
+// are rechecked on every import. No client files are held open between calls.
+class ResourceCache {
+public:
+    ResourceCache();
+    ~ResourceCache();
+    ResourceCache(ResourceCache&&) noexcept;
+    ResourceCache& operator=(ResourceCache&&) noexcept;
+    void clear() noexcept;
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+    friend Model assemble(std::span<const std::uint8_t>, const std::filesystem::path&, const Limits&, ResourceCache*);
+};
+Model assemble(std::span<const std::uint8_t> xml, const std::filesystem::path& client,
+               const Limits& limits = {}, ResourceCache* cache = nullptr);
 struct NifResult {
+    double readback_ms{};
     std::vector<std::uint8_t> bytes;
     std::array<std::size_t,3> shapes{};
 };

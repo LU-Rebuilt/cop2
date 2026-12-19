@@ -14,7 +14,6 @@ void read_config(Options& o) {
         const std::string name(key.str());
         if (name=="max_rays" && node.is_integer() && node.as_integer()->get()>0) {
             o.max_rays=node.as_integer()->get();
-            o.settings.remaining_rays=std::make_shared<std::atomic<std::uint64_t>>(o.max_rays);
         } else if (name=="camera" && node.is_array() && node.as_array()->size()==7) {
             auto& c=o.camera.emplace();
             for(int i=0;i<7;i++) {
@@ -146,6 +145,15 @@ Options parse_options(int argc, char** argv) {
     for (const auto& p : {o.report, o.output, o.collision, o.mask, o.icon}) {
         if (!p.empty() && !o.config.empty() && fs::exists(p) && fs::equivalent(p, o.config))
             throw std::invalid_argument("output would overwrite configuration");
+    }
+    o.operation=o.command=="inspect"?Operation::Inspect:o.command=="render"?Operation::Render:Operation::Build;
+    o.include_collision=!o.collision.empty();
+    o.include_mask=!o.mask.empty();
+    if(!o.icon.empty()) {
+        auto ext=o.icon.extension().string();
+        for(auto& c:ext) if(c>='A' && c<='Z') c+='a'-'A';
+        if(ext!=".png" && ext!=".dds") throw std::invalid_argument("expected .png or .dds output");
+        o.image=ext==".png"?Image::Png:Image::Dds;
     }
     return o;
 }

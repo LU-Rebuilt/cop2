@@ -25,6 +25,10 @@ using Buffer = std::vector<std::uint8_t>;
 using Error = std::runtime_error;
 using std::to_string;
 
+void checkpoint(const Limits& limits) {
+    if (limits.cancel.stop_requested()) throw Error("processing canceled");
+}
+
 std::string lower(std::string s) {
     for (auto& c : s) if (c >= 'A' && c <= 'Z') c += 'a'-'A';
     return s;
@@ -42,6 +46,7 @@ fs::path find(const fs::path& directory, const std::string& name) {
 }
 
 Buffer load(const fs::path& path, const Limits& limits) {
+    checkpoint(limits);
     std::ifstream file(path,std::ios::binary | std::ios::ate);
     auto n = file.tellg();
     if (n <= 0 || static_cast<std::uintmax_t>(n) > limits.max_input_bytes)
@@ -76,16 +81,29 @@ struct Material {
     Surface surface = Surface::Plastic;
     bool glitter = false;
 };
-std::map<int,Material> palette(const fs::path& root, const Limits& limits, Model* model=nullptr) {
+struct Palette {
+    Buffer source;
+    std::map<int,Material> colors;
+};
+
+// Divide one default input budget across a palette and six LOD directories.
+// Account for retained payloads, excluding allocator and container overhead.
+const auto slot_bytes = Limits{}.max_input_bytes / 7;
+
+const Palette& palette(Palette& local, const fs::path& root, const Limits& limits,
+                       Model* model=nullptr, Palette* cached=nullptr) {
     const auto path = find(root,"brickdb.zip");
     if (path.empty()) throw Error("missing brickdb.zip under client res");
-    const auto xml = detail::materials_xml(load(path,limits),limits);
+    auto xml = detail::materials_xml(load(path,limits),limits);
     if(model) model->resources["materials.xml"]=crc32_z(0,xml.data(),xml.size());
+    checkpoint(limits);
+    if (cached && !xml.empty() && cached->source == xml) return *cached;
     detail::check_xml(xml,limits);
     const auto doc = assets::xml_parse(xml);
     if (!doc.root() || doc.root()->name != "Materials") throw Error("invalid Materials.xml");
     std::map<int,Material> result;
     for (const auto* entry : doc.root()->elements("Material")) {
+        checkpoint(limits);
         auto get = [&](const char* name){return number(entry->attr_value(name).value_or(""));};
         auto channel = [&](const char* name) {
             const int v = get(name);
@@ -109,26 +127,59 @@ std::map<int,Material> palette(const fs::path& root, const Limits& limits, Model
         } else if (type == "shinysteel" || type == "metallic") m.surface = Surface::Metal;
         if (!result.emplace(id,m).second) throw Error("duplicate material " + to_string(id));
     }
-    return result;
+    auto& target = cached && xml.size()+result.size()*sizeof(decltype(result)::value_type) <= slot_bytes
+                 ? *cached : local;
+    target = {std::move(xml),std::move(result)};
+    return target;
 }
 
 using Files = std::map<int,fs::path>;
 using Library = std::map<int,Files>;
-Library index_library(const fs::path& base, int lod) {
-    Library result;
-    const auto dir = find(base,"lod"+to_string(lod));
-    if (dir.empty()) return result;
+struct Index {
+    Library library;
+    std::vector<fs::path::string_type> names;
+};
+
+// A directory mtime alone can miss a rename or a restored timestamp. Comparing
+// the enumeration also preserves duplicate detection. Reordering costs a miss.
+bool matches(const Index& index, const fs::path& dir, const Limits& limits) {
+    if (index.names.empty()) return false;
+    std::size_t i = 0;
     for (const auto& item : fs::directory_iterator(dir)) {
+        checkpoint(limits);
+        if (i == index.names.size() || index.names[i++] != item.path().native()) return false;
+    }
+    return i == index.names.size();
+}
+
+const Library& index_library(const fs::path& base, int lod, const Limits& limits, Index& local, Index* cached) {
+    const auto dir = find(base,"lod"+to_string(lod));
+    if (dir.empty()) return local.library;
+    if (cached && matches(*cached,dir,limits)) return cached->library;
+    std::size_t retained = 0;
+    for (const auto& item : fs::directory_iterator(dir)) {
+        checkpoint(limits);
+        if (cached) {
+            const auto& path = item.path().native();
+            // Bound both path bytes and entry count in each of the six
+            // directories. Larger libraries still work without retention.
+            retained += sizeof(fs::path::string_type) + sizeof(Library::value_type)
+                      + sizeof(Files::value_type) + 2*path.size()*sizeof(fs::path::value_type);
+            if (retained <= slot_bytes) local.names.push_back(path);
+            else cached = nullptr;
+        }
         const auto name = lower(item.path().filename().string());
         const auto sep = name.find(".g");
         if (!sep || sep == name.npos || name.find_first_not_of("0123456789") != sep ||
             name.find_first_not_of("0123456789",sep+2) != name.npos) continue;
         const int id = number(name.substr(0,sep));
         const int sub = sep+2 == name.size() ? 0 : number(name.substr(sep+2));
-        if (!result[id].emplace(sub,item.path()).second)
+        if (!local.library[id].emplace(sub,item.path()).second)
             throw Error("ambiguous geometry " + name);
     }
-    return result;
+    if (!cached) return local.library;
+    *cached = std::move(local);
+    return cached->library;
 }
 
 assets::BrickGeometry geometry(const fs::path& path, const Limits& limits, std::uint32_t& checksum) {
@@ -207,6 +258,16 @@ struct Transform {
 };
 } // namespace
 
+struct ResourceCache::State {
+    Palette palette;
+    std::array<Index,3> primary, supplemental;
+};
+ResourceCache::ResourceCache() = default;
+ResourceCache::~ResourceCache() = default;
+ResourceCache::ResourceCache(ResourceCache&&) noexcept = default;
+ResourceCache& ResourceCache::operator=(ResourceCache&&) noexcept = default;
+void ResourceCache::clear() noexcept { state_.reset(); }
+
 static fs::path resource_root(const fs::path& client) {
     auto base=client.lexically_normal();
     if (!base.has_filename() && base.has_relative_path()) base=base.parent_path();
@@ -215,12 +276,16 @@ static fs::path resource_root(const fs::path& client) {
 
 std::map<int, Color> read_palette(const fs::path& client, const Limits& limits) {
     std::map<int, Color> result;
-    for (const auto& [id, material] : palette(resource_root(client),limits))
+    Palette data;
+    palette(data,resource_root(client),limits);
+    for (const auto& [id, material] : data.colors)
         result.emplace(id, material.color);
     return result;
 }
 
-Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const Limits& limits) {
+Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const Limits& limits,
+               ResourceCache* resources) {
+    checkpoint(limits);
     detail::check_xml(xml,limits);
     const auto input=assets::lxfml_parse(xml);
     if (input.bricks.empty()) throw Error("no placed bricks");
@@ -245,23 +310,27 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
     for (const auto& model:input.v2_models) check_v2(check_v2,model);
 
     const auto root=resource_root(client);
-    auto colors=palette(root,limits,&output);
+    if (resources && !resources->state_) resources->state_ = std::make_unique<ResourceCache::State>();
+    auto* state = resources ? resources->state_.get() : nullptr;
+    Palette local_palette;
+    const auto& colors = palette(local_palette,root,limits,&output,state ? &state->palette : nullptr).colors;
     const auto main=find(root,"brickprimitives");
     const auto extra=find(find(root,"bricks_ldd"),"brickprimitives");
     std::size_t vertices=0, triangles=0;
     std::set<int> glitter;
     std::map<int,std::size_t> subparts;
     for (int lod=0;lod<3;++lod) {
-        auto library=index_library(main,lod);
-        auto overlaps=index_library(extra,lod);
-        library.merge(overlaps);
+        Index primary, supplemental;
+        const auto& library=index_library(main,lod,limits,primary,state ? &state->primary[lod] : nullptr);
+        const auto& fallback=index_library(extra,lod,limits,supplemental,state ? &state->supplemental[lod] : nullptr);
         std::map<int,std::vector<assets::BrickGeometry>> cache;
         struct Missing { std::size_t count{}; int first{}; };
         std::map<int,Missing> missing;
         for (const auto& brick:input.bricks) {
-            if(limits.cancel.stop_requested()) throw Error("processing canceled");
+            checkpoint(limits);
             if (brick.parts.empty()) throw Error("empty brick " + to_string(brick.ref_id));
             for (const auto& part:brick.parts) {
+                checkpoint(limits);
                 const int id=part.design_id;
                 try {
                     if (part.bones.size()!=1) throw Error("missing transform or unsupported flex");
@@ -269,16 +338,16 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
                         if (dec) throw Error("unsupported decoration "+to_string(dec));
                     const auto materials=slots(part.materials);
                     const Transform transform(part.bones.front());
-                    if (!library.contains(id)) {
+                    if (!library.contains(id) && !fallback.contains(id)) {
                         auto& item=missing[id];
                         if (item.count++==0) item.first=part.ref_id;
                         continue;
                     }
                     auto& design=cache[id];
                     if (design.empty()) {
-                        const auto& files=library.at(id);
-                        if (overlaps.contains(id)) {
-                            const auto& other=overlaps.at(id);
+                        const auto& files=library.contains(id) ? library.at(id) : fallback.at(id);
+                        if (library.contains(id) && fallback.contains(id)) {
+                            const auto& other=fallback.at(id);
                             if (files.size()!=other.size() || !std::equal(files.begin(),files.end(),other.begin(),
                                 [](const auto& a,const auto& b){return a.first==b.first;}))
                                 throw Error("conflicting primary and supplemental subpart layout");
