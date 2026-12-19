@@ -7,8 +7,10 @@ Updated 19 December 2026. [Plan](DEVELOPMENT.md) · [Design](DESIGN.md) · [Pend
 The CLI and standalone lu::brick target read LXF and LXFML, resolve client resources and build plain NIFs
 with independent typed readback. They use the XML, geometry and NIF code from the pinned
 [lu-assets source](https://github.com/LU-Rebuilt/lu-assets/tree/d679049653cf2acceb232dc822f63aaf36fbbbb2).
-The dependency is isolated from the artist's working checkout. The shared target lives in this private
-repository until upstream integration.
+The dependency is isolated from the artist's working checkout. The current lu::brick target stays
+inside COP2. [Phase 2](DEVELOPMENT.md#phase-2) will consolidate the library interface, add GPU support
+and automatic ground placement, and benchmark optimizations. The current numeric ground option can miss
+downward contact rays after origin bias.
 
 | Stage | Status and next proof |
 | --- | --- |

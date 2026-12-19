@@ -5,6 +5,48 @@
 See [progress](STATUS.md) for executed checks. The following stages describe evidence to collect.
 HKX is an essential independent delivery. Its failures never block the visual pipeline or its packaging.
 
+## Phase 2
+
+Architecture, performance and validation · agreed 19 December 2026.
+The [design](DESIGN.md) owns behavior. The [decision backlog](OPEN-QUESTIONS.md) tracks the GPU API,
+device selection and performance targets. The implementation baseline is `5e81de0`.
+
+1. **Freeze the comparison set.** Replay plain and optimized jobs for the bench, Dragon, small archives,
+   Car and Rocket. Include mixed transparent, glowing and metallic parts and synthetic HSR regressions.
+   Record resource checksums, settings, seed, hardware class, worker count, stage times, peak memory,
+   masks, normalized mesh attributes and images. Separate cold imports, repeated imports, tracing setup,
+   tracing, readback and publication. Compare the same work at fixed workers and automatic selection.
+   Dragon HSR accounted for 21.37 of 22.62 seconds in one Windows run. Prioritize that cost.
+2. **Consolidate the library.** Audit the current CLI, cop2_core and lu::brick split. Move orchestration
+   into COP2 behind a single request and result API. Keep paths, flags, TOML, report formatting and
+   publication in the CLI adapter. Test direct callers and CLI against identical inputs, diagnostics,
+   cancellation and artifacts. Build with tracing disabled. Keep lu-assets as the format dependency.
+3. **Correct ground contact before optimizing.** Compare off, automatic and explicit elevation. Test
+   translated, negative-height, mirrored and uneven assets, tiny gaps, flush undersides, elevated faces,
+   downward and upward rays, protected volumes and LODs with different minima. Compare masks against
+   a solid test slab. Verify the common height, unchanged source coordinates and identical collision.
+   Test the lighting pass on fixed geometry to isolate ground effects from HSR topology changes.
+4. **Optimize CPU HSR.** Profile the hot path. Measure a retention-only vertex pre-pass, shared edge
+   work, scheduling, instancing and compatible acceleration reuse separately. Preserve sample identities
+   and full multi-bounce tests for unresolved faces. Compare original face masks and multi-view renders.
+   Reject changes that lose visible surfaces. Measure repeated imports with an effective-client cache
+   and test invalidation after palette and primitive replacement. Keep changes with demonstrated benefit.
+5. **Deliver optional GPU HSR and lighting.** Evaluate headless hardware ray queries, starting with
+   Vulkan. Validate device support and deployment before selecting the API. Implement batched work,
+   bounded memory, cancellation, backend reporting and CPU fallback. Include upload, acceleration build,
+   dispatch and readback in timing. Exercise CPU-only, unsupported device, low-memory and explicit GPU
+   failures. Run actual GPU jobs on capable hardware and compare mask differences, lighting channels,
+   preserved opacity and images against CPU. Record unavailable hardware coverage explicitly.
+6. **Validate and package.** Repeat the Phase 1 fidelity, hardening and package checks below on Windows
+   and Linux, including the NUC CPU path. Verify extracted CPU-only packages without GPU libraries.
+   Compare Toolbox and the pinned UGC references, keep HKX compatibility independent, and distinguish
+   native client evidence from reader and viewer tests. Publish measured before/after results and limits
+   in STATUS.md. Keep private references and client data out of Git.
+
+## Phase 1 validation matrix
+
+Retain these checks for regressions throughout Phase 2.
+
 ## 0. Capture references and audit reuse
 
 - Pin the source revisions in the audit. Compare Aaron's brick loading, material resolution, per-LOD assembly,
@@ -21,7 +63,7 @@ HKX is an essential independent delivery. Its failures never block the visual pi
 
 ## 1. Shared plain conversion and CLI
 
-Implement the optional shared converter first. Expose it through a minimal headless COP2 executable. Validate
+Implement plain conversion inside COP2 first. Expose it through a minimal headless COP2 executable. Validate
 raw XML, archived input and older layouts. Use the same processing request for CLI and library tests.
 Build and run the fixture set on Windows and Linux without a graphics context.
 

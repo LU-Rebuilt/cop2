@@ -31,8 +31,7 @@ values. The CLI also accepts lower limits for `max_input_bytes`, `max_vertices` 
 For a local Wonderland checkout run `python tools/test-client.py ./build-local/cop2 ./Client`.
 
 The separate `shared` CMake project exposes `lu::brick` using pinned lu-assets readers and writer.
-It is staged here for private development and can consume an existing lu_assets target. The public library
-has not changed. Build with `-DCOP2_TRACING=OFF` to omit Embree for the plain path.
+This is COP2 implementation code. Phase 2 will expose one COP2 library API for plain and optimized jobs. Build with `-DCOP2_TRACING=OFF` to omit Embree for the plain path.
 
 Use `--materials` for the material pass alone. In TOML set `base_client` to the clean reference client
 to enable Toolbox corrections for unchanged palette entries. The effective client always supplies
@@ -49,7 +48,7 @@ Licensed under the [GNU Affero General Public License v3.0](LICENSE).
 
 ## Plan
 
-- [Design specification](DESIGN.md) defines the shared converter, COP2, the CLI and the Studio handoff.
+- [Design specification](DESIGN.md) defines the COP2 library, the CLI and the Studio handoff.
 - [Development and validation plan](DEVELOPMENT.md) describes the delivery order and what proves each stage works.
 - [Reference audit](REFERENCE-AUDIT.md) records the source revisions, measured presets, implementation gaps and limits.
 - [Open decisions](OPEN-QUESTIONS.md) tracks unresolved choices separately from the agreed design.
@@ -61,8 +60,8 @@ to 100 so the renderer resolves the exported shader prefixes. See the [CLI guide
 
 | Owner | Responsibility |
 | --- | --- |
-| `lu-assets` | File formats and a reusable plain converter. Read LXF/LXFML, resolve parts and materials, assemble each LOD, split shapes for NIF limits and write the result. |
-| COP2 | CLI, processing settings, diagnostics, optional optimization, lighting bakes, automatic UGC renders and coordination of collision export. |
+| `lu-assets` | Foundational readers, writers and file format data. |
+| COP2 | Plain and optimized conversion, client resources, materials, LOD assembly, splitting, export, readback, HSR, lighting, UGC rendering, collision, diagnostics and CLI. |
 | LU Studio | Artist workflow, source retention, project paths, stable LOTs, database edits, reimport and deployment. |
 | LU Renderer | Real-time preview of the exported game assets. |
 
@@ -127,6 +126,12 @@ Keep the general inventory item renderer deferred.
 | Collision and tuning | Prove collision with an opening in game. Measure time and peak memory before adding a vertex pre-pass. |
 
 ## Decisions · 2026-12-19
+
+Christopher on Phase 2 architecture and scope
+
+> lu assets already has the foundational conversion stuff, COP2 depends on it, no? Also, we don't need generic mesh processing in LU-Rebuilt
+
+> Yeah, that makes more sense. Let's update the plan accordingly and set a goal for this architectural and optimization pass. Let's include GPU support and the automatic ground plane as well.
 
 Christopher on repository ownership and command-line scope
 

@@ -10,16 +10,17 @@ visual asset. Optimization is an explicit choice on any build, including reimpor
 
 | Component | Input and output | Responsibility |
 | --- | --- | --- |
-| Optional plain conversion library in `lu-assets` | Source bytes and asset provider → resolved parts, geometry per LOD, NIF and diagnostics | Format handling, placement, material assignment, LOD assembly, batching, export and readback. Usable without COP2. |
-| COP2 C++ core | Resolved model and settings → requested artifacts, metrics and diagnostics | Process passes, dependencies, resource budgets, cancellation, optional HKX coordination and UGC rendering. |
+| `lu-assets` | File bytes ↔ format data | Existing XML, LXFML, primitive geometry, NIF and HKX format support. |
+| COP2 C++ library | Source, effective client and settings → artifacts, metrics and diagnostics | Resolve resources, place parts, assign materials, assemble LODs, optionally optimize, batch and split, generate collision, export and verify, render UGC images and enforce job budgets. |
 | COP2 CLI | Files and settings → core request, outputs, report and process status | Headless entry point for people, batch jobs and server workers. |
 | LU Studio | Project and authoring choices → import, preview, publish and reimport | Source preservation, paths, LOTs, database edits, deployment and editor UI. |
 | LU Renderer | Exported assets → real-time preview | Show the actual NIF, LODs and materials. The asset viewer works without a zone. |
 | Server integration | Player submissions → bounded conversion jobs and delivery | Queues, moderation, storage, caches, policy, manifests and distribution live with the caller. |
 
-Keep LU-specific rules above generic geometry and tracing operations. The latter consume triangles, transforms,
-attributes and settings. They have no knowledge of file paths, LOTs or shader numbers. Reuse acceleration
-structures where geometry and occluder sets match. Keep data portable between the CLI and library.
+Plain conversion is a COP2 build with optimization disabled. Keep conversion in COP2 and use one public
+job API for the CLI, Studio and servers. Keep mesh processing and tracing internal to COP2. No separate
+generic mesh library or upstream converter move is planned. Plain builds can omit tracing dependencies.
+Reuse acceleration structures only when geometry, attributes and occluder sets remain compatible.
 
 COP2 lives in its own LU-Rebuilt repository. Keep new names consistent with LU-Rebuilt conventions and avoid
 new brand-specific identifiers. Existing file paths and legacy format names remain readable. Darkflame, the
@@ -32,8 +33,15 @@ Target C++20 and CMake, Windows with MSVC and Linux with GCC and Clang. Use TOML
 for reports. Plan for Embree 4 on CPU and meshoptimizer where it improves measured results without changing
 visible attributes. Keep external dependencies pinned, with source and license provenance. Use configurable
 CPU parallelism with automatic selection. The baseline runs CPU-only without
-a display, GPU, Blender, Python runtime, Qt, bgfx, database or running game. Future hardware acceleration
-must preserve the headless CPU path. Keep the CLI thin. Studio may call the library directly.
+a display, GPU, Blender, Python runtime, Qt, bgfx, database or running game. Keep the CLI thin.
+
+### Phase 2 backend selection
+
+Support `auto`, `cpu` and `gpu` for HSR and lighting. Embree is the headless CPU reference.
+Batch GPU work inside COP2. Keep sampling identities, masks, material rules, ground behavior and
+cancellation consistent. Auto may choose CPU when GPU support, capacity or measured benefit is absent.
+Report the actual backend per pass and any fallback reason. An explicit GPU request must diagnose
+unavailable support. A CPU-only installation requires no GPU runtime or LU Renderer.
 
 | Operation | Intended behavior |
 | --- | --- |
@@ -116,7 +124,13 @@ square LU unit. Keep interior sampling independent of the path direction sequenc
   escape. This is a finite sampling result. Favor retention when the input or classification is uncertain.
 - Return a mask in original face order before filtering. Preserve surviving attributes and provenance.
   Ray tracing needs no UV unwrap, intermediate texture, lightmap readback or brightness threshold.
-- Defer the vertex pre-pass. It may only establish early retention. Skipping a retained face must not change
+- Ground is off by default. Automatic mode uses the minimum Y of referenced vertices in the complete
+  transformed LOD0 before filtering, shared across all LODs. Explicit mode retains the numeric elevation
+  in model space. Treat the region below the surface as solid and absorbing. A ray leaving the contact
+  surface downward is blocked even if its origin bias places it below the floor. Upward escape remains
+  possible. The ground participates only in HSR. It adds no exported geometry, lighting occluder or
+  collision and never translates the asset.
+- Benchmark the vertex pre-pass against the full trace. It may only establish early retention. Skipping a retained face must not change
   the sampling identities of remaining faces.
 
 ### NIF and HKX
