@@ -79,6 +79,7 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
             result.image_preset=o.preset;
             auto rgba=render(lod,o.settings,o.preset,o.resolution,o.samples,o.framing,
                              o.camera?&*o.camera:nullptr);
+            if(o.include_preview) result.preview=encode_png(o.resolution,o.resolution,rgba);
             result.rgba_crc=crc32_z(0,rgba.data(),rgba.size());
             result.image=(o.image==Image::Png?encode_png:encode_dds)(o.resolution,o.resolution,rgba);
         });

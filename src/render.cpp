@@ -13,6 +13,7 @@ struct Sun {
 struct Rig {
     CameraOverride camera;
     std::vector<Sun> suns;
+    IconStyle style;
 };
 Rig rig_for(std::string_view preset) {
     std::string name(preset);
@@ -111,10 +112,12 @@ Vec3 shade(const Scene& scene, const Rig& rig, const Hit& hit, Vec3 p, Vec3 view
     const auto from=offset(p,hit.normal);
     const bool glass=hit.mesh->surface==Surface::Transparent;
     Vec3 radiance=glass?Vec3{}:hit.interpolate([](const Vertex& v){return v.glow;})*6;
-    constexpr float world=.192105f;
+    const auto& style=rig.style;
+    const float world=.192105f*style.ambient;
+    if(style.fill) radiance=radiance+albedo*(style.fill*nv);
     const Vec3 env=diffuse(n,key);
-    if (dot(env,hit.normal)>0)
-        radiance=radiance+albedo*(world*visibility(scene,from,env));
+    const auto ao=dot(env,hit.normal)>0?visibility(scene,from,env):0.f;
+    radiance=radiance+albedo*(world*std::lerp(1.f,ao,style.occlusion));
     // LU NativeFresnel multiplies the base color independently of direct specular.
     const float rim=.8f*(.1f+.9f*std::pow(1.f-nv,3.5f));
     radiance=radiance+albedo*rim;
@@ -123,9 +126,9 @@ Vec3 shade(const Scene& scene, const Rig& rig, const Hit& hit, Vec3 p, Vec3 view
         const auto light=around(sun.direction,1-(1-sun.min_cos)*random01(key),random01(key^1));
         const float nl=sat(dot(n,light));
         if (nl<=0 || dot(hit.normal,light)<=0) continue;
-        const float visible=visibility(scene,from,light);
+        const float visible=std::lerp(1.f,visibility(scene,from,light),style.shadows);
         if (visible==0) continue;
-        const auto spec=highlight(n,view,light,nv,nl,.20f);
+        const auto spec=highlight(n,view,light,nv,nl,style.roughness)*style.specular;
         radiance=radiance+(albedo*(nl/std::numbers::pi_v<float>)+Vec3{spec,spec,spec})*sun.energy*visible;
     }
     return radiance;
@@ -171,13 +174,19 @@ static std::vector<std::uint8_t> beauty(const Lod& lod, const Settings& settings
                 const float dy=samples==1?.5f:std::fmod(random01(key^1)+s*.569840296f,1.f);
                 const float h=2*(float(x)+dx)/resolution-1;
                 const float v=1-2*(float(y)+dy)/resolution;
-                const auto dir=unit(frame_data.forward+frame_data.right*h+frame_data.up*v);
+                const auto& style=rig.style;
+                const auto dir=unit(frame_data.forward+frame_data.right*((h-2*style.shift_x)/style.zoom)
+                                    +frame_data.up*((v-2*style.shift_y)/style.zoom));
                 auto ray=sample(scene,rig,frame_data.origin,dir,mix64(key+s));
                 sum.alpha+=ray.alpha;
                 sum.rgb=sum.rgb+ray.rgb;
             }
             if (sum.alpha>0) {
-                for(int i=0;i<3;++i) rgba[4*pixel+i]=byte(srgb(sum.rgb[i]/sum.alpha));
+                for(int i=0;i<3;++i) {
+                    auto channel=srgb(sum.rgb[i]/sum.alpha*rig.style.exposure);
+                    if(rig.style.contrast!=1) channel=(channel-.5f)*rig.style.contrast+.5f;
+                    rgba[4*pixel+i]=byte(channel);
+                }
                 rgba[4*pixel+3]=byte(sum.alpha/samples);
             }
         }
@@ -186,7 +195,12 @@ static std::vector<std::uint8_t> beauty(const Lod& lod, const Settings& settings
 }
 std::vector<std::uint8_t> render(const Lod& lod,const Settings& settings,std::string_view preset,
         unsigned resolution,unsigned samples,float framing_scale,const CameraOverride* camera) {
-    const auto rig=rig_for(preset);
+    auto rig=rig_for(preset);
+    const auto& style=rig.style=settings.icon;
+    auto& key=rig.suns.front();
+    if(length(style.sun_direction)>.99f) key.direction=unit(style.sun_direction);
+    if(style.sun_radius!=12) key.min_cos=std::cos(style.sun_radius*std::numbers::pi_v<float>/180.f);
+    key.energy=key.energy*style.sun_strength;
     const auto view=frame(lod,camera?*camera:rig.camera,framing_scale);
     return beauty(lod,settings,rig,resolution,samples,framing_scale,view);
 }

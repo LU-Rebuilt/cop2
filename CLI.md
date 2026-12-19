@@ -13,6 +13,15 @@ directory. Override any individual destination with `--output PATH` for the main
 a path after its flag, such as `--icon ./images/Dragon.png`. Explicit relative paths resolve
 from the working directory. Standalone `render` defaults to a sibling PNG.
 
+Use `--preview preview.png` with an icon or render to encode the same pixels as PNG
+for a dashboard. Both files participate in the output transaction.
+
+The optional TOML `[icon]` table accepts `shift_x` and `shift_y` in image fractions
+(positive right and up), `zoom` (magnification), `ambient`, `fill`, `specular`,
+`roughness`, `exposure`, `contrast`, `shadows`, `occlusion`, `sun_strength`,
+`sun_radius` (degrees) and `sun_direction` (unit XYZ toward the light).
+Put this table after all top-level options. Omitted controls keep preset values.
+
 Add `--comparison` to an optimized or HSR build for a 1536 × 512 diagnostic PNG. The left and
 middle panels show every LOD0 triangle edge, even those inside the model. Counts include transparent
 parts. The right panel shows the final model with UGC lighting. All three share the original camera

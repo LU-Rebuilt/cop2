@@ -2,6 +2,7 @@
 #include "files.h"
 #include <toml.hpp>
 #include <set>
+#include <cmath>
 #include <stdexcept>
 #include <string_view>
 
@@ -12,7 +13,40 @@ void read_config(Options& o) {
     const auto table = toml::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
     for (auto&& [key, node] : table) {
         const std::string name(key.str());
-        if(name=="backend" && node.is_string()) {
+        if(name=="icon" && node.is_table()) {
+            auto& style=o.settings.icon;
+            for (auto&& [field, entry]:*node.as_table()) {
+                auto number=entry.value<double>();
+                auto bounded=[&](float low,float high) {
+                    if(!number || !std::isfinite(*number) || *number<low || *number>high)
+                        throw std::invalid_argument("invalid icon parameter: "+std::string(field.str()));
+                    return static_cast<float>(*number);
+                };
+                const auto k=field.str();
+                if(k=="shift_x") style.shift_x=bounded(-.5f,.5f);
+                else if(k=="shift_y") style.shift_y=bounded(-.5f,.5f);
+                else if(k=="zoom") style.zoom=bounded(.25f,4);
+                else if(k=="ambient") style.ambient=bounded(0,5);
+                else if(k=="fill") style.fill=bounded(0,5);
+                else if(k=="specular") style.specular=bounded(0,10);
+                else if(k=="roughness") style.roughness=bounded(.04f,1);
+                else if(k=="exposure") style.exposure=bounded(.01f,10);
+                else if(k=="contrast") style.contrast=bounded(.1f,2);
+                else if(k=="shadows") style.shadows=bounded(0,1);
+                else if(k=="occlusion") style.occlusion=bounded(0,1);
+                else if(k=="sun_strength") style.sun_strength=bounded(0,10);
+                else if(k=="sun_radius") style.sun_radius=bounded(0,90);
+                else if(k=="sun_direction" && entry.is_array() && entry.as_array()->size()==3) {
+                    double norm=0;
+                    for(int i=0;i<3;++i) {
+                        number=entry.as_array()->at(i).value<double>();
+                        auto v=style.sun_direction[i]=bounded(-1,1);
+                        norm+=v*v;
+                    }
+                    if(norm<.99 || norm>1.01) throw std::invalid_argument("icon sun_direction must be a unit vector");
+                } else throw std::invalid_argument("unknown icon parameter: "+std::string(k));
+            }
+        } else if(name=="backend" && node.is_string()) {
             const auto& backend=node.as_string()->get();
             if(backend=="gpu") o.backend=Backend::Gpu;
             else if(backend=="cpu") o.backend=Backend::Cpu;
@@ -128,6 +162,7 @@ Options parse_options(int argc, char** argv) {
         else if (key == "--output-dir") directory = path;
         else if (key == "--report") o.report = path;
         else if (key == "--output") o.output = path;
+        else if (key == "--preview") o.preview = path;
         else if (key == "--icon") o.icon = path;
         else if (key == "--comparison") o.comparison = path;
         else if (key == "--preset") o.preset = argv[i];
@@ -176,8 +211,13 @@ Options parse_options(int argc, char** argv) {
         throw std::invalid_argument("inspect uses --report, not --output");
     if (o.command == "build" && o.client.empty())
         throw std::invalid_argument("build requires --client");
+    if (!o.preview.empty()) {
+        if(o.icon.empty() || o.preview.extension()!=".png")
+            throw std::invalid_argument("--preview requires an icon and a .png path");
+        o.include_preview=true;
+    }
     std::set<fs::path> planned;
-    for (const auto& p : {o.report, o.output, o.mask,
+    for (const auto& p : {o.report, o.output, o.mask, o.preview,
                           o.command=="render"?fs::path{}:o.icon, o.comparison}) {
         if(p.empty()) continue;
         auto name=fs::weakly_canonical(fs::absolute(p)).native();

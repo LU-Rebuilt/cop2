@@ -52,7 +52,7 @@ void run(cop2::Options o) {
     cop2::Outputs outputs(modular?o.client:o.source,o.replace);
     namespace fs=std::filesystem;
     auto protect=[&](const fs::path& dependency) {
-        for(const auto& p:{o.output,o.icon,o.mask,o.report,o.comparison})
+        for(const auto& p:{o.output,o.icon,o.preview,o.mask,o.report,o.comparison})
             if(!p.empty() && fs::exists(p) && fs::equivalent(p,dependency))
                 throw std::invalid_argument("output would overwrite a source dependency");
     };
@@ -124,6 +124,7 @@ void run(cop2::Options o) {
     }
     if(!job.image.empty()) {
         outputs.stage(o.icon,job.image);
+        if(o.include_preview) outputs.stage(o.preview,job.preview);
         result["image"]={{"preset",job.image_preset},{"resolution",o.resolution},{"samples",o.samples},
                          {"rgbaCrc32",job.rgba_crc},{"bytes",job.image.size()},{"renderMs",job.stage_ms.at("image")}};
     }
@@ -178,7 +179,7 @@ int main(int argc, char** argv) {
 #ifdef COP2_TRACING
                      "cop2 render MODEL.nif [--output IMAGE.png] [--preset BrickBuild|Car|Rocket]\n"
                      "cop2 render --modules 1:4713+1:4714+1:4715 --client CLIENT --output IMAGE.dds\n"
-                     "Build also supports --icon [IMAGE.dds|IMAGE.png] and --preset\n"
+                     "Build also supports --icon [IMAGE.dds|IMAGE.png] and --preset. Add --preview IMAGE.png for a PNG copy.\n"
                      "Comparison: --optimize --comparison [SHEET.png]\n"
                      "Processing: --optimize or individual --materials --hsr --bake [--super-emissive]\n"
                      "Visibility: --hsr [--mask [FILE.json]]\n"
