@@ -26,7 +26,11 @@ bool escapes(const Scene& scene, Vec3 p, Vec3 n, std::uint64_t key, const Visibi
         auto dir=diffuse(n,mix64(key+step));
         p=offset(p,n);
         float floor=far_ray;
-        if(v.ground && dir[1]<0 && p[1]>=*v.ground) floor=(*v.ground-p[1])/dir[1];
+        if(v.ground && dir[1]<0) {
+            // Origin bias can move a flush underside into the solid.
+            if(p[1]<=*v.ground) return false;
+            floor=(*v.ground-p[1])/dir[1];
+        }
         auto hit=scene.trace(p,dir,floor);
         ++count.rays;
         float end=std::min(hit.distance,floor);
@@ -66,6 +70,18 @@ bool hidden(const Scene& scene,const Mesh& m,std::size_t face,std::uint64_t key,
     ++count.removed;
     return true;
 }
+}
+
+float ground_height(const lu::brick::Model& model) {
+    float y=far_ray;
+    for(const auto& mesh:model.lods.front())
+        for(auto index:mesh.indices) {
+            float h=mesh.vertices.at(index).position[1];
+            if(!std::isfinite(h)) throw std::invalid_argument("nonfinite ground coordinate");
+            y=std::min(y,h);
+        }
+    if(y==far_ray) throw std::invalid_argument("automatic ground needs LOD0 geometry");
+    return y;
 }
 
 Mask classify(const Lod& targets,const Lod& blockers,const Settings& s,const Visibility& v) {

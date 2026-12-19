@@ -18,6 +18,7 @@ struct Options {
     Lighting light;
     std::filesystem::path mask;
     Visibility visibility;
+    bool automatic_ground{};
     std::vector<Box> collision_boxes;
     std::filesystem::path icon;
     std::string preset{"BrickBuild"};

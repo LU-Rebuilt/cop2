@@ -84,6 +84,21 @@ with tempfile.TemporaryDirectory(prefix="cop2-tests-") as tmp:
         cfg.write_text("collision_boxes=[[0,0,0,0,1,1]]")
         call(*build, "--collision", hkx, error="HKX")
         assert hkx.read_bytes() in variants and out.read_bytes() == reference[0]
+    # A numeric ground equal to the computed bottom must classify every LOD
+    # identically. The collision builder always receives the untouched model.
+    ground_hkx = ["--collision", hkx] if "Experimental:" in subprocess.check_output([exe, "--help"], text=True) else []
+    cfg.write_text('threads=2\nground="off"\n')
+    plain_ground = call(*build, *ground_hkx)
+    before = hkx.read_bytes() if ground_hkx else None
+    assert out.read_bytes() == reference[0] and "groundHeight" not in plain_ground
+    cfg.write_text('threads=2\nground="auto"\n')
+    auto = call(*build, *ground_hkx)
+    assert auto["groundHeight"] == auto["lods"][0]["min"][1]
+    assert not ground_hkx or hkx.read_bytes() == before
+    auto_files = mask.read_bytes(), out.read_bytes()
+    cfg.write_text(f'threads=2\nground={auto["groundHeight"]}\n')
+    call(*build)
+    assert auto_files == (mask.read_bytes(), out.read_bytes())
     if args.dragon:
         cfg.write_text("threads=4\n")
         build[1] = root / "3724_lego_dragon_sculpture.lxfml"

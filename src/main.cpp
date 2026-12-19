@@ -132,9 +132,12 @@ void process(const cop2::Options& o,const std::vector<std::uint8_t>& input,cop2:
             result["warnings"] = model.warnings;
 #ifdef COP2_TRACING
             if (o.hsr) {
+                auto visibility=o.visibility;
+                if(o.automatic_ground) visibility.ground=cop2::ground_height(model);
+                if(visibility.ground) result["groundHeight"]=*visibility.ground;
                 Json masks=Json::array();
                 for(auto& lod:model.lods) {
-                    auto mask=cop2::classify(lod,lod,o.settings,o.visibility);
+                    auto mask=cop2::classify(lod,lod,o.settings,visibility);
                     result["hsr"].push_back({{"points",mask.points},{"rays",mask.rays},{"removed",mask.removed},
                         {"setupMs",mask.setup_ms},{"traceMs",mask.trace_ms}});
                     cop2::filter(lod,mask);
@@ -197,7 +200,8 @@ void run(const cop2::Options& o) {
         {"superEmissive",o.light.super_emissive},{"framing",o.framing},
         {"maxVertices",o.limits.max_vertices},{"maxTriangles",o.limits.max_triangles},
         {"maxInputBytes",o.limits.max_input_bytes},{"maxRays",o.max_rays}};
-    if(o.visibility.ground) result["settings"]["ground"]=*o.visibility.ground;
+    if(o.automatic_ground) result["settings"]["ground"]="auto";
+    else if(o.visibility.ground) result["settings"]["ground"]=*o.visibility.ground;
     for(auto& b:o.visibility.protected_spaces) result["settings"]["boxes"].push_back({b.lo,b.hi});
     if(o.camera) result["settings"]["camera"]={o.camera->forward,o.camera->up,o.camera->lens_mm};
     result["elapsedMs"] = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-start).count();

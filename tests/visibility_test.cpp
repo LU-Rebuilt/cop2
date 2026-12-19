@@ -5,6 +5,35 @@ using namespace cop2;
 
 void require(bool ok,const char* message) { if(!ok) throw std::runtime_error(message); }
 int main() try {
+    Settings single;
+    single.threads=1;
+    for(float bottom:{-9.f,0.f,7.f}) for(float mirror:{1.f,-1.f}) {
+        lu::brick::Model asset;
+        auto& base=asset.lods[0].emplace_back();
+        base.vertices={{{0,bottom,0}},{{mirror,bottom,0}},{{0,bottom,1}},{{0,bottom-5,0}}};
+        base.indices={0,1,2,0,2,1};
+        if(mirror<0) std::swap_ranges(base.indices.begin(),base.indices.begin()+3,base.indices.begin()+3);
+        asset.lods[1]=asset.lods[0];
+        asset.lods[1][0].vertices[0].position[1]-=2;
+        Visibility ground;
+        ground.ground=ground_height(asset);
+        require(*ground.ground==bottom,"transformed LOD0 minimum");
+        auto faces=asset.lods[0];
+        require(classify(faces,{},single).removed==0,"disabled ground");
+        auto solid=classify(faces,{},single,ground);
+        require(solid.hidden[0]==std::vector<std::uint8_t>{1,0},"contact and upward escape");
+        ground.protected_spaces={{{-2,bottom+.0001f,-2},{2,bottom+.0009f,2}}};
+        for(auto& v:faces[0].vertices) v.position[1]+=.001f;
+        require(!classify(faces,{},single,ground).removed,"visible gap above ground");
+        ground.protected_spaces.clear();
+        require(classify(faces,{},single,ground).hidden==solid.hidden,"elevated downward rays");
+        Lod slab(1);
+        slab[0].vertices={{{-100,bottom,-100}},{{100,bottom,-100}},{{100,bottom,100}},{{-100,bottom,100}}};
+        slab[0].indices={0,1,2,0,2,3};
+        Visibility direct;
+        direct.bounces=0;
+        require(classify(faces,slab,single,direct).hidden==solid.hidden,"absorbing slab reference");
+    }
     Lod targets(1), walls(1);
     auto& m=targets[0];
     m.vertices={{{-.5f,0,-.5f}},{{0,0,.5f}},{{.5f,0,-.5f}},{{2,0,0}}};

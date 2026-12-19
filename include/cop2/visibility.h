@@ -9,6 +9,7 @@ struct Visibility {
     std::optional<float> ground;
     std::vector<Box> protected_spaces;
 };
+float ground_height(const lu::brick::Model& model);
 struct Mask {
     std::vector<std::vector<std::uint8_t>> hidden;
     std::uint64_t points{}, rays{}, removed{};

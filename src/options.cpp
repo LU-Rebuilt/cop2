@@ -38,6 +38,10 @@ void read_config(Options& o) {
             o.light.smooth = node.as_boolean()->get();
         } else if (name == "density" && node.is_number()) {
             o.visibility.density = static_cast<float>(*node.value<double>());
+        } else if (name == "ground" && node.is_string()) {
+            const auto& value=node.as_string()->get();
+            if(value!="auto" && value!="off") throw std::invalid_argument("ground expects auto, off or a height");
+            o.automatic_ground=value=="auto";
         } else if (name == "ground" && node.is_number()) {
             o.visibility.ground = static_cast<float>(*node.value<double>());
         } else if ((name == "visibility_boxes" || name == "collision_boxes") && node.is_array()) {

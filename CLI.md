@@ -60,7 +60,7 @@ correct_colors = true
 density = 16
 paths = 16
 bounces = 8
-# ground = 0
+ground = "off" # "auto" or a numeric elevation also works
 # visibility_boxes = [[-1, 0, -1, 1, 3, 1]]
 # collision_boxes = [[-3, 0, -1, -2, 5, 1], [2, 0, -1, 3, 5, 1]]
 ao_samples = 64
@@ -86,7 +86,9 @@ HSR takes at least seven points on each eligible triangle and scales the count w
 units. Each point can trace up to 16 paths at the default, each with a primary segment plus eight
 diffuse bounces. This combines SDK path counts with the Toolbox bounce budget. The development
 density was selected after comparing the bench, car and rocket. Any sky path or protected space
-before the next obstruction keeps the triangle. The horizontal ground blocks downward escape.
+before the next obstruction keeps the triangle. Automatic ground uses the lowest referenced LOD0 vertex after placement for all three levels.
+A numeric height overrides this. The solid floor blocks downward escape even at contact. It only
+participates in HSR. Use off for props that can be seen from below.
 Transparent surfaces are excluded. Finite sampling can miss tiny openings. Review the mask on
 important models. Guardrails reject over one million points on a face, over 1024 paths per point,
 over 64 bounces or over 4096 lighting samples per vertex.
