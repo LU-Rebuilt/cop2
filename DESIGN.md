@@ -196,6 +196,11 @@ For integrated builds, retain the equivalents of the reference's Lit and Glow at
 finishes. Rendering a serialized NIF alone can lose this distinction. The three render presets do not imply
 that COP2 owns server-side car and rocket module selection.
 
+“Modular builds require inputting the actual modular parts and then reconstructing the built model
+for rendering” — Christopher, 2026-12-19. Resolve saved LOTs against the effective client. Match
+the named module connections, apply the build rotation once, and render the assembled NIF geometry
+without optimizing it again. Keep player data and database queries outside COP2.
+
 ### Comparison sheet
 
 The optional `--comparison` diagnostic produces a single 1536 × 512 PNG. Place three 512 × 512

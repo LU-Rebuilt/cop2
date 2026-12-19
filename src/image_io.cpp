@@ -219,8 +219,8 @@ Bytes encode_dds(unsigned width, unsigned height, View rgba) {
 
 // Iterate from LU's first stream root. At each range node child zero
 // represents highest detail, including intentionally empty material groups.
-Lod read_nif_lod(View data, std::vector<std::string>& warnings) {
-    const Limits budget;
+using Anchors = std::map<std::string,Vec3>;
+static Lod read_lod(View data, std::vector<std::string>& warnings, const Limits& budget, Anchors* anchors) {
     require(!data.empty() && data.size() <= budget.max_input_bytes, "NIF: input exceeds size budget or is empty");
     const auto file = lu::assets::nif_parse(data);
     require(!file.roots.empty(), "NIF: missing object root");
@@ -248,10 +248,12 @@ Lod read_nif_lod(View data, std::vector<std::string>& warnings) {
         require(!seen[id], "NIF: cyclic or shared child node");
         seen[id] = true;
         const auto& n = *nodes[id];
-        if (n.flags & 1) continue;
+        if ((n.flags & 1) && !anchors) continue;
         const bool level = n.type_name == "NiLODNode";
         const bool placement = id == root && !has_parent && (level || n.type_name == "NiNode");
         const auto local = entry.parent.child(n,placement);
+        if (anchors && !n.name.empty()) anchors->try_emplace(n.name,local.origin);
+        if (n.flags & 1) continue;
         for (auto i : n.properties) {
             if (i >= 0 && materials.at(i)) entry.material = materials.at(i);
         }
@@ -308,5 +310,51 @@ Lod read_nif_lod(View data, std::vector<std::string>& warnings) {
     if (plain_color) warnings.emplace_back("NIF: no vertex colors on some meshes, using material or white fallback");
     if (!file.texturing_properties.empty()) warnings.emplace_back("NIF: texture layers ignored by vertex-color rendering");
     return lod;
+}
+
+Lod read_nif_lod(View data, std::vector<std::string>& warnings) {
+    return read_lod(data,warnings,{},nullptr);
+}
+
+Lod assemble_modules(std::span<const Module> parts, std::array<float,4> rotation,
+                     const Limits& limits, std::vector<std::string>& warnings) {
+    require(parts.size()==3 || parts.size()==7,"expected three rocket or seven car parts");
+    lu::assets::NifNode placement{};
+    placement.rotation={rotation[0],rotation[1],rotation[2],rotation[3]};
+    placement.scale=1;
+    const auto pose=Pose{}.child(placement,false);
+    std::vector<Anchors> nodes(parts.size());
+    std::vector<Vec3> origins(parts.size());
+    auto remaining=limits;
+    Lod result;
+    for(std::size_t i=0;i<parts.size();++i) {
+        const auto& part=parts[i];
+        std::vector<std::string> notes;
+        auto meshes=read_lod(part.nif,notes,remaining,&nodes[i]);
+        remaining.max_input_bytes-=part.nif.size();
+        for(const auto& note:notes)
+            if(std::find(warnings.begin(),warnings.end(),note)==warnings.end()) warnings.push_back(note);
+        if(i) {
+            require(part.parent<i && !part.anchor.empty(),"invalid module attachment order");
+            const auto& parent=nodes[part.parent];
+            const auto loc=parent.find(part.anchor);
+            require(loc!=parent.end() || part.fallback.has_value(),"missing module attachment");
+            const auto anchor=loc!=parent.end()?loc->second:*part.fallback;
+            origins[i]=origins[part.parent]+anchor;
+            if(auto child=nodes[i].find(part.anchor);child!=nodes[i].end())
+                origins[i]=origins[i]-child->second;
+        }
+        for(auto& mesh:meshes) {
+            remaining.max_vertices-=mesh.vertices.size();
+            remaining.max_triangles-=mesh.indices.size()/3;
+            for(auto& v:mesh.vertices) {
+                v.position=pose.rotate(v.position+origins[i]);
+                v.normal=pose.rotate(v.normal);
+                for(float x:v.position) require(std::isfinite(x),"invalid module transform");
+            }
+            result.push_back(std::move(mesh));
+        }
+    }
+    return result;
 }
 } // namespace cop2

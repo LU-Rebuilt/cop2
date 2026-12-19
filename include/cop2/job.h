@@ -3,6 +3,7 @@
 #include "cop2/visibility.h"
 #include "cop2/lighting.h"
 #include "cop2/render.h"
+#include "cop2/image_io.h"
 #include <set>
 #include <functional>
 
@@ -14,6 +15,8 @@ enum class Backend { Auto, Cpu, Gpu };
 struct Request {
     Backend backend{Backend::Auto};
     Operation operation{Operation::Build};
+    std::span<const Module> modules;
+    std::array<float,4> module_rotation{0,0,0,1};
     std::filesystem::path client;
     bool ldraw{};
     std::string_view mapping_xml;

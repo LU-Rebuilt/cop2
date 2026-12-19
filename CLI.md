@@ -22,6 +22,19 @@ The optimized panel reports the tracing backend actually used (including mixed G
 and elapsed seconds (three decimal places) for HSR plus vertex lighting across all LODs, including device startup
 once. HSR-only builds label that time HSR. Timing varies per run, so comparison PNG hashes can differ.
 
+### Modular icons
+
+`cop2 render build.json --client ./Client --output icon.dds` takes a trusted resolved assembly.
+Use a JSON object with `rotation` (normalized on read, XYZW) and `modules` ordered from the
+root outward. Three entries select Rocket and seven select Car. Each entry has an `asset` NIF
+path relative to Client/res. Every child also names a zero-based earlier `parent`, an `anchor`
+node and optionally a `fallback` XYZ offset from the parent module XML. Align matching named
+nodes, otherwise attach the child origin. Missing parent anchors require a fallback. Apply
+the build rotation once, after assembly. Module assets share the geometry and input byte limits.
+The caller resolves game-specific part IDs and topology. No game database is required in COP2.
+
+### Examples
+
 Extract the distribution. From its directory run the following with your own paths. In PowerShell
 use `.\bin\cop2.exe` for the executable. Create the output directory first.
 

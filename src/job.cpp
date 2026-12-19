@@ -79,7 +79,9 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
 #ifndef COP2_COLLISION
     if(o.include_collision) throw std::invalid_argument("collision support requires LU_BRICK_COLLISION");
 #endif
-    if(input.empty()||input.size()>o.limits.max_input_bytes)
+    if(!o.modules.empty() && o.operation!=Operation::Render)
+        throw std::invalid_argument("modules require render");
+    if((input.empty() && o.modules.empty())||input.size()>o.limits.max_input_bytes)
         throw std::runtime_error("input empty or exceeds configured byte limit");
     Result result;
     auto check=[&] {
@@ -104,7 +106,8 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     };
     if(o.operation==Operation::Render) {
         Lod lod;
-        stage("readNif",[&]{ lod=read_nif_lod(input,result.warnings); });
+        if(o.modules.empty()) stage("readNif",[&]{ lod=read_nif_lod(input,result.warnings); });
+        else stage("assemble",[&]{ lod=assemble_modules(o.modules,o.module_rotation,o.limits,result.warnings); });
         image(lod);
         return result;
     }

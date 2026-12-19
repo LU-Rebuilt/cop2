@@ -68,6 +68,39 @@ void run(cop2::Options o) {
         auto bytes=cop2::read_file(path,o.limits.max_input_bytes);
         return std::string(bytes.begin(),bytes.end());
     };
+    std::vector<cop2::Module> modules;
+    if(o.command=="render" && o.source.extension()==".json") {
+        if(o.client.empty()) throw std::invalid_argument("modular rendering requires --client");
+        const auto recipe=Json::parse(input);
+        const auto& parts=recipe.at("modules");
+        if(!parts.is_array() || (parts.size()!=3 && parts.size()!=7))
+            throw std::invalid_argument("expected three rocket or seven car parts");
+        o.preset=parts.size()==3?"Rocket":"Car";
+        if(!recipe.at("rotation").is_array() || recipe.at("rotation").size()!=4)
+            throw std::invalid_argument("expected XYZW rotation");
+        o.module_rotation=recipe.at("rotation").get<std::array<float,4>>();
+        const auto root=fs::canonical(o.client/"res");
+        auto remaining=o.limits.max_input_bytes;
+        for(const auto& part:parts) {
+            auto asset=fs::u8path(part.at("asset").get<std::string>());
+            if(asset.has_root_path()) throw std::invalid_argument("expected a relative module path");
+            const auto path=fs::canonical(root/asset);
+            const auto rel=path.lexically_relative(root);
+            if(rel.empty() || *rel.begin()==".." || (path.extension()!=".nif" && path.extension()!=".NIF"))
+                throw std::invalid_argument("expected a NIF inside client/res");
+            protect(path);
+            auto& module=modules.emplace_back();
+            module.nif=cop2::read_file(path,remaining);
+            remaining-=module.nif.size();
+            if(modules.size()>1) {
+                if(!part.at("parent").is_number_unsigned()) throw std::invalid_argument("invalid parent index");
+                module.parent=part.at("parent").get<std::size_t>();
+                module.anchor=part.at("anchor").get<std::string>();
+                if(part.contains("fallback")) module.fallback=part.at("fallback").get<lu::brick::Vec3>();
+            }
+        }
+        o.modules=modules;
+    }
     auto job=cop2::run_job(o,input);
     auto& info=job.inventory;
     Json result=Json::object();
@@ -179,6 +212,7 @@ int main(int argc, char** argv) {
                      "Options: --config FILE.toml --report [FILE.json] --timings --replace --materials\n"
 #ifdef COP2_TRACING
                      "cop2 render MODEL.nif [--output IMAGE.png] [--preset BrickBuild|Car|Rocket]\n"
+                     "cop2 render BUILD.json --client CLIENT [--output IMAGE.dds]\n"
                      "Build also supports --icon [IMAGE.dds|IMAGE.png] and --preset\n"
                      "Comparison: --optimize --comparison [SHEET.png]\n"
                      "Processing: --optimize or individual --materials --hsr --bake [--super-emissive]\n"
