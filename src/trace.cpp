@@ -1,0 +1,76 @@
+#include "trace.h"
+#include <embree4/rtcore.h>
+#include <cstring>
+#include <string>
+
+namespace cop2 {
+struct Scene::Impl {
+    RTCDevice device{};
+    RTCScene scene{};
+    std::vector<const Mesh*> sources;
+
+    ~Impl() {
+        if (scene) rtcReleaseScene(scene);
+        if (device) rtcReleaseDevice(device);
+    }
+    void check() const {
+        auto err=rtcGetDeviceError(device);
+        if (err != RTC_ERROR_NONE) throw std::runtime_error("Embree error " + std::to_string(err));
+    }
+};
+
+Scene::Scene(const Lod& meshes, const Settings& s, bool transparent) : impl(std::make_unique<Impl>()) {
+    check_cancel(s);
+    if (s.threads>std::max(1u,std::thread::hardware_concurrency()))
+        throw std::invalid_argument("threads exceeds available logical processors");
+    auto& state=*impl;
+    state.device=rtcNewDevice(("threads="+std::to_string(workers(s))).c_str());
+    if (!state.device) throw std::runtime_error("cannot initialize Embree");
+    state.scene=rtcNewScene(state.device);
+    state.check();
+    rtcSetSceneFlags(state.scene,RTC_SCENE_FLAG_ROBUST);
+    for (const auto& mesh : meshes) {
+        if ((!transparent && mesh.surface==Surface::Transparent) || mesh.indices.empty()) continue;
+        check_cancel(s);
+        if (mesh.indices.size()%3) throw std::runtime_error("incomplete triangle");
+        for (auto i : mesh.indices)
+            if (i>=mesh.vertices.size()) throw std::runtime_error("invalid trace index");
+        for (auto& v:mesh.vertices)
+            for (auto x:v.position)
+                if(!std::isfinite(x)) throw std::runtime_error("invalid trace position");
+        auto geometry=rtcNewGeometry(state.device,RTC_GEOMETRY_TYPE_TRIANGLE);
+        state.check();
+        // The enclosing Vertex stride leaves room for Embree's 16-byte position access.
+        rtcSetSharedGeometryBuffer(geometry,RTC_BUFFER_TYPE_VERTEX,0,RTC_FORMAT_FLOAT3,
+            mesh.vertices.data(),offsetof(Vertex,position),sizeof(Vertex),mesh.vertices.size());
+        rtcSetSharedGeometryBuffer(geometry,RTC_BUFFER_TYPE_INDEX,0,RTC_FORMAT_UINT3,
+            mesh.indices.data(),0,3*sizeof(std::uint32_t),mesh.indices.size()/3);
+        rtcCommitGeometry(geometry);
+        rtcAttachGeometryByID(state.scene,geometry,static_cast<unsigned>(state.sources.size()));
+        rtcReleaseGeometry(geometry);
+        state.check();
+        state.sources.push_back(&mesh);
+    }
+    rtcSetSceneProgressMonitorFunction(state.scene,[](void* p,double) {
+        return !static_cast<const Settings*>(p)->cancel.stop_requested();
+    },const_cast<Settings*>(&s));
+    rtcCommitScene(state.scene);
+    rtcSetSceneProgressMonitorFunction(state.scene,nullptr,nullptr);
+    state.check();
+}
+Scene::~Scene()=default;
+
+Hit Scene::trace(Vec3 from,Vec3 direction,float end,float start) const {
+    RTCRayHit q{};
+    q.ray.org_x=from[0]; q.ray.org_y=from[1]; q.ray.org_z=from[2];
+    q.ray.dir_x=direction[0]; q.ray.dir_y=direction[1]; q.ray.dir_z=direction[2];
+    q.ray.tnear=start;
+    q.ray.tfar=end;
+    q.ray.mask=~0u;
+    q.hit.geomID=RTC_INVALID_GEOMETRY_ID;
+    rtcIntersect1(impl->scene,&q);
+    if (q.hit.geomID == RTC_INVALID_GEOMETRY_ID) return {};
+    return {impl->sources[q.hit.geomID], q.hit.primID, q.ray.tfar,q.hit.u,q.hit.v,
+            unit({q.hit.Ng_x,q.hit.Ng_y,q.hit.Ng_z})};
+}
+}
