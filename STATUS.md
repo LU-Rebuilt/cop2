@@ -4,6 +4,9 @@ Updated 19 December 2026. [Plan](DEVELOPMENT.md) · [Design](DESIGN.md) · [Pend
 
 ## Current state
 
+COP2 0.5.0 adds dashboard icon controls, PNG previews and modular assembly export.
+Use this version or newer for the Wonderland UGC worker.
+
 COP2 0.4.0 removes collision export from the CLI, configuration and C++ API.
 Earlier collision results below describe archived builds. See [ownership](DESIGN.md#boundaries).
 
