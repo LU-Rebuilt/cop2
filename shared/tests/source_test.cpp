@@ -45,6 +45,22 @@ int main() try {
     auto load=[&](std::string source) {
         return assemble(read_xml(zip("IMAGE100.LXFML",source)),root);
     };
+    auto annotated=[&](std::string type) {
+        return load(std::string(raw).insert(raw.find("<Part ")+6,"partType='"+type+"' "));
+    };
+    require(annotated("rigid").lods[0].size()==2,"annotated rigid part");
+    rejects([&]{annotated("flex");},"unsupported partType");
+    auto grouped=[&](std::string tx) {
+        return load(std::string(raw).insert(raw.find("</LXFML>"),
+            "<GroupSystems><BrickGroupSystem><Group transformation='1,0,0,0,1,0,0,0,1,"+tx+
+            ",0,0' brickRefs='4'/></BrickGroupSystem></GroupSystems>"));
+    };
+    require(grouped("0").lods[0].size()==2,"static membership");
+    rejects([&]{grouped("3");},"unsupported BrickGroupSystem");
+    auto app=raw;
+    app.insert(app.find("<Bricks>"),"<Meta><Application versionMajor='2.22.3'/></Meta>"
+        "<Cameras><Camera orthographic='False'/></Cameras>");
+    require(load(app).lods[0].size()==2,"application version must not block geometry");
     auto scene=[](std::string overrides) {
         return R"(<LXFML versionMajor="4"><Scene><Model><Group tx="3" angle="90" ax="0" ay="0" az="1"><Part refID="5" designID="2" materialID="330" assemblyID="7" tx="2">)"
             +overrides+"</Part></Group></Model></Scene></LXFML>";

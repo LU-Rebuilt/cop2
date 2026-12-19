@@ -406,10 +406,39 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
                ResourceCache* resources) {
     checkpoint(limits);
     detail::check_xml(xml,limits);
-    auto input=assets::lxfml_parse(xml);
+    auto input=[&] {
+        auto document=assets::xml_parse(xml);
+        // Static geometry has no dependency on authoring app versions, views or
+        // step references. Inventory still reads these from the original bytes.
+        if(auto root=document.root()) std::erase_if(root->children,[](const auto& n) {
+            return n.is_element() && (n.name=="Meta" || n.name=="Cameras" || n.name=="BuildingInstructions");
+        });
+        auto parsed=assets::lxfml_parse(document);
+        // Some exporters annotate every Part. The assembly path already verifies
+        // its single bone independently, so only the explicit rigid tag is safe.
+        if(auto root=document.root()) for(auto group:root->elements("Bricks"))
+            for(auto brick:group->elements("Brick")) for(auto part:brick->elements("Part"))
+                if(auto type=part->attr_value("partType");type && *type!="rigid")
+                    throw Error("unsupported partType "+type->substr(0,64));
+        // Static group membership is redundant once all bones are placed. A
+        // non-identity group or embedded geometry needs explicit interpretation.
+        auto check_group=[&](const auto& self,const assets::XmlNode& node)->void {
+            if(auto t=node.attr_value("transformation");t && *t!="1,0,0,0,1,0,0,0,1,0,0,0")
+                throw Error("unsupported BrickGroupSystem transform");
+            for(auto child:node.elements()) {
+                if(child->name!="Group") throw Error("unknown BrickGroupSystem content");
+                self(self,*child);
+            }
+        };
+        if(auto root=document.root()) for(auto systems:root->elements("GroupSystems"))
+            for(auto group:systems->elements("BrickGroupSystem")) check_group(check_group,*group);
+        return parsed;
+    }();
     if (input.bricks.empty()) throw Error("no placed bricks");
     Model output;
     for (const auto& note:input.unmodeled) {
+        if(note=="LXFML/Bricks/Brick/Part@partType" || note=="LXFML/GroupSystems/BrickGroupSystem")
+            continue;
         if (note.find(" (not ")!=note.npos || note.find("/Part")!=note.npos || note.find("/Brick")!=note.npos)
             throw Error("unresolved LXFML data " + note.substr(0,160));
         output.warnings.push_back(note);
