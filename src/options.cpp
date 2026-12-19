@@ -103,7 +103,7 @@ Options parse_options(int argc, char** argv) {
     if (o.command != "build" && o.command != "inspect" && o.command != "render")
         throw std::invalid_argument("unknown command: " + o.command);
     std::set<std::string> seen;
-    fs::path client;
+    fs::path client, directory;
     for (int i = 3; i < argc; ++i) {
         const std::string key(argv[i]);
         if (!seen.insert(key).second) throw std::invalid_argument("duplicate option: " + key);
@@ -114,11 +114,14 @@ Options parse_options(int argc, char** argv) {
         if (key == "--super-emissive") { o.lighting=o.light.super_emissive=true; continue; }
         if (key == "--hsr") { o.hsr = true; continue; }
         if (key == "--materials") { o.materials = true; continue; }
-        if (++i >= argc || std::string_view(argv[i]).starts_with("--"))
+        const bool optional=key=="--report" || key=="--icon" || key=="--mask" || key=="--collision";
+        if (optional && (i+1==argc || std::string_view(argv[i+1]).starts_with("--"))) continue;
+        if (++i >= argc || std::string_view(argv[i]).starts_with("--") || !argv[i][0])
             throw std::invalid_argument("missing value for " + key);
         const auto path = fs::u8path(argv[i]);
         if (key == "--config") o.config = path;
         else if (key == "--client") client = path;
+        else if (key == "--output-dir") directory = path;
         else if (key == "--report") o.report = path;
         else if (key == "--output") o.output = path;
         else if (key == "--icon") o.icon = path;
@@ -129,9 +132,21 @@ Options parse_options(int argc, char** argv) {
     }
     if (!o.config.empty()) read_config(o);
     if (!client.empty()) o.client = client;
+    if(directory.empty()) directory=o.source.parent_path();
+    auto derive=[&](fs::path& dest,const char* suffix) {
+        if(dest.empty()) {
+            dest=directory/o.source.stem();
+            dest+=suffix;
+        }
+    };
+    if(o.command=="build") derive(o.output,".nif");
+    if(o.command=="render") derive(o.output,".png");
+    if(seen.contains("--report")) derive(o.report,".report.json");
+    if(seen.contains("--icon")) derive(o.icon,".dds");
+    if(seen.contains("--mask")) derive(o.mask,".mask.json");
+    if(seen.contains("--collision")) derive(o.collision,".hkx");
     if (!o.icon.empty() && o.command!="build") throw std::invalid_argument("--icon requires build");
     if (o.command=="render") {
-        if(o.output.empty()) throw std::invalid_argument("render requires --output");
         o.icon=o.output;
     }
     if (o.icon.empty() && seen.contains("--preset")) throw std::invalid_argument("--preset needs an image");
@@ -142,8 +157,8 @@ Options parse_options(int argc, char** argv) {
     if ((o.materials || o.hsr || o.lighting) && o.command != "build") throw std::invalid_argument("processing requires build");
     if (o.command == "inspect" && !o.output.empty())
         throw std::invalid_argument("inspect uses --report, not --output");
-    if (o.command == "build" && (o.client.empty() || o.output.empty()))
-        throw std::invalid_argument("build requires --client and --output");
+    if (o.command == "build" && o.client.empty())
+        throw std::invalid_argument("build requires --client");
     if (!o.collision.empty()) {
 #ifndef COP2_COLLISION
         throw std::invalid_argument("collision support requires -DLU_BRICK_COLLISION=ON");

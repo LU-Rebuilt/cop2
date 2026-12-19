@@ -6,6 +6,13 @@ It does not install the result, assign a LOT, change a database or manage source
 
 ## First build
 
+By default `cop2 build Dragon.v2.lxf --client ./Client` writes `Dragon.v2.nif` beside the source.
+Add `--collision`, `--icon`, `--report` or `--hsr --mask` for the matching `.hkx`, `.dds`,
+`.report.json` or `.mask.json`. Use `--output-dir DIR` to redirect derived files to an existing
+directory. Override any individual destination with `--output PATH` for the main artifact or
+a path after its flag, such as `--icon ./images/Dragon.png`. Explicit relative paths resolve
+from the working directory. Standalone `render` defaults to a sibling PNG.
+
 Extract the distribution. From its directory run the following with your own paths. In PowerShell
 use `.\bin\cop2.exe` for the executable. Create the output directory first.
 

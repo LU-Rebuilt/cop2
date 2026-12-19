@@ -66,7 +66,9 @@ Use stable identities, ordered output and explicit seeds so scheduling does not 
 
 ### Phase 3 output names
 
-For directory output, preserve the source filename including case and embedded dots, replacing
+Default each requested output to the input folder. A shared output directory overrides this
+default and an explicit file destination takes precedence for that file alone. Preserve the
+source filename including case and embedded dots, replacing
 only its final extension. For example, `Dragon.v2.lxf` yields `Dragon.v2.nif` and, when requested,
 `Dragon.v2.hkx` and `Dragon.v2.dds` or `Dragon.v2.png`. Use the outer filename for archives and
 multipart models. Keep diagnostics separate as `Dragon.v2.comparison.png` and `Dragon.v2.report.json`.

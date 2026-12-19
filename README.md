@@ -152,6 +152,8 @@ Keep the general inventory item renderer deferred.
 
 Christopher on [Phase 3](DEVELOPMENT.md#phase-3) source names and model compatibility
 
+> Cop2's output should go in the same folder as its it input, by default. So you give it an lxfml, and the nif/hkx/comparisons/icon go in the same folder as the source lxfml for example. This is how LU generally works as well. We should also support explicit per-file output destinations.
+
 > The rendered icons, hkx files, and NIFs should all match the same file name as the original lxf or lxfml. That's LU's convention. We change the file extension, obviously.
 
 > We should support both lxfml and lxf (lxf is lxfml but zipped).

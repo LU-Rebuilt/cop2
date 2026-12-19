@@ -144,16 +144,17 @@ void run(const cop2::Options& o) {
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
         std::cout << "cop2 inspect MODEL.lxf[ml] [--client DIR]\n"
-                     "cop2 build MODEL.lxf[ml] --client DIR --output MODEL.nif\n"
-                     "Options: --config FILE.toml --report FILE.json --timings --replace --materials\n"
+                     "cop2 build MODEL.lxf[ml] --client DIR [--output MODEL.nif]\n"
+                     "Outputs default beside MODEL. Use --output-dir DIR or individual filenames.\n"
+                     "Options: --config FILE.toml --report [FILE.json] --timings --replace --materials\n"
 #ifdef COP2_TRACING
-                     "cop2 render MODEL.nif --output IMAGE.png [--preset BrickBuild|Car|Rocket]\n"
-                     "Build also supports --icon IMAGE.png or IMAGE.dds and --preset\n"
+                     "cop2 render MODEL.nif [--output IMAGE.png] [--preset BrickBuild|Car|Rocket]\n"
+                     "Build also supports --icon [IMAGE.dds|IMAGE.png] and --preset\n"
                      "Processing: --optimize or individual --materials --hsr --bake [--super-emissive]\n"
-                     "Visibility: --hsr [--mask FILE.json]\n"
+                     "Visibility: --hsr [--mask [FILE.json]]\n"
 #endif
 #ifdef COP2_COLLISION
-                     "Experimental: --collision FILE.hkx (LOD0 mesh or configured collision_boxes)\n"
+                     "Experimental: --collision [FILE.hkx] (LOD0 mesh or configured collision_boxes)\n"
 #endif
                      ;
         return 0;
