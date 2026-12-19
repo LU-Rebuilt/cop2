@@ -7,11 +7,11 @@ Updated 19 December 2026. [Plan](DEVELOPMENT.md) · [Design](DESIGN.md) · [Pend
 The CLI and standalone lu::brick target read LXF and LXFML, resolve client resources and build plain NIFs
 with independent typed readback. They use the XML, geometry and NIF code from the pinned
 [lu-assets source](https://github.com/LU-Rebuilt/lu-assets/tree/d679049653cf2acceb232dc822f63aaf36fbbbb2).
-The dependency is isolated from the artist's working checkout. COP2 0.2.0 keeps lu::brick inside
+The dependency is isolated from the artist's working checkout. COP2 0.3.0 keeps lu::brick inside
 the repository. Plain and optimized jobs share [cop2::run_job](include/cop2/job.h). The CLI owns
 files and publication. Optional Vulkan tracing accelerates HSR and lighting. Automatic ground uses
 the transformed LOD0 minimum for every LOD and blocks biased downward contact rays. Ground defaults
-to off. See the [Phase 2 plan](DEVELOPMENT.md#phase-2) and [CLI guide](CLI.md).
+to off. See the [Phase 3 plan](DEVELOPMENT.md#phase-3) and [CLI guide](CLI.md).
 
 | Stage | Status and next proof |
 | --- | --- |
@@ -26,6 +26,70 @@ to off. See the [Phase 2 plan](DEVELOPMENT.md#phase-2) and [CLI guide](CLI.md).
 | 7. Hardening | Ray and geometry limits, Linux interrupt, publication rollback and repeatability tested. Use trusted inputs only. |
 | 8. Release | Development ZIP and TGZ built, extracted, smoke-tested and verified on x86-64. |
 | HKX | Fixed LOD0 mesh and authored box compounds passed readback and aperture tests on all three compilers. No MOPP acceleration. Native checks still pending. |
+
+## Phase 3 results, 19 December 2026
+
+The 0.3 CLI derives requested output names from the outer source filename. The input directory
+is the default. A common output directory can redirect the set and each individual file can
+have its own path. The [format overlay](shared/upstream/README.md) carries the lu-assets LXF and
+LDraw modules while the upstream work is on a local feature branch.
+
+### Plain model coverage
+
+Each row counts files, including duplicate models in different collections. A successful build
+requires client resources, assembly, NIF export and typed readback. The Windows CPU package
+ran against the assembled Wonderland client and used a locally supplied Studio mapping for LDraw.
+The pre-legacy baseline ran the 9,968 XML and archive files with the same client.
+
+| Inputs | Files | Successful NIFs |
+| --- | ---: | ---: |
+| Wonderland LXFML and LXF | 2,524 | 2,426 |
+| Squareville LXFML and LXF | 7,444 | 6,984 |
+| Squareville LDR and MPD | 12 | 2 |
+| Official Model Repository LDR and MPD | 32 | 1 |
+| Total | 10,012 | 9,413 |
+
+The NUC repeated all 10,012 plain builds at low priority with GCC. Every per-source result
+category and all successful LOD triangle counts matched Windows. Of the 9,413 successful
+builds, 4,703 had differing NIF CRC32 values. The 17 gallery fixtures used for byte comparisons
+had equal file lengths and 24,118 differing bytes out of 109,929,921. The exact cause of each
+difference was not established. Treat byte equality across compilers as unverified.
+
+LXF and LXFML coverage increased from 9,388 to 9,410, with no previously successful source
+failing. All 8,436 previously successful 5.0 outputs retained their NIF checksums. Of the 952
+previously successful 4.0 inputs, 885 checksums changed after composing group transforms
+and rebuilding poses at double precision. This includes rounding changes. A changed checksum alone does not establish correct placement.
+
+The 558 remaining XML/archive failures include 334 missing design cases, 146 decorations,
+41 unknown materials, 16 missing transforms or flexible parts, 11 missing base colors,
+eight invalid or nonnumeric design fields, one invalid rotation axis and one empty model.
+The five successful client 2.1 models include the Ninja Detector. The loader recognizes the
+verified 75535 rigid tube assembly when its exact component pair is missing and reports the
+replacement. Ninja Training Mech has no material on part 56. No default color was assigned.
+
+For the 44 LDraw files, eight translated and three built against the client. Five translations
+still required missing client designs. The first errors in the other 36 files were 24 missing
+part transforms including printed variants, eight raw geometry cases, three duplicate sections
+and one unresolved color. No external conversion table is bundled. External references stay
+under the input tree. MPD names, transformations, inherited colors, mirrored placements, cycles,
+archive limits, explicit mapping overrides and direct vs translated builds have regression tests.
+A manually authored 3005 placement produced the same NIF checksum as the corresponding LDraw input.
+
+### Rendering and deployment
+
+The optional PNG uses two black panels of orange lines and a UGC beauty panel. An enclosed
+triangle regression verifies interior visibility and removal. The 512 px beauty render matched
+the bench icon byte for byte outside the title area on Windows and Linux for BrickBuild, Car
+and Rocket. The private gallery contains 19 sheets with 64 samples and framing 1.27. Counts
+match the exported LOD0 geometry and mask totals. A 17-model subset also built on the NUC,
+with matching triangle counts across all LODs. Four of those ran optimized comparisons there.
+
+MSVC passed 19 Vulkan, 18 CPU and 11 tracing-disabled tests. The Linux GCC build passed 18 and
+skipped the unsupported GPU hardware test. Linux Clang passed 18 CPU tests. Both variants on
+each OS passed extracted package checks for outputs, format round trips, optimization, collision
+and backend selection. The four archive checksums verified. The CPU-only build also works with the
+local lu-assets module sources in place of the overlay. Native game and server checks remain open.
+The gallery and corpus are development evidence. They do not establish fidelity for every model.
 
 ## Phase 2 results, 19 December 2026
 

@@ -9,7 +9,8 @@ HKX is an essential independent delivery. Its failures never block the visual pi
 
 Source compatibility and visual validation · agreed 19 December 2026.
 See the [decision record](README.md#decisions--2026-12-19) and [design](DESIGN.md#phase-3-output-names).
-These are planned deliverables. The [CLI guide](CLI.md) documents the available build.
+See [measured coverage](STATUS.md#phase-3-results-19-december-2026) for the delivered scope
+and the [CLI guide](CLI.md) for the available build.
 
 1. **Source-derived names.** Add directory output and opt-in collision, icon and diagnostic
    outputs. Exercise mixed case, embedded dots, matching LXF and LXFML stems, separate directories,
