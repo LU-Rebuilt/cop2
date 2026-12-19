@@ -1,5 +1,6 @@
 #include "cop2/render.h"
 #include "trace.h"
+#include "comparison.h"
 
 namespace cop2 {
 namespace {
@@ -27,9 +28,6 @@ Rig rig_for(std::string_view preset) {
     throw std::invalid_argument("unknown UGC preset (expected BrickBuild, Car or Rocket)");
 }
 
-struct Frame {
-    Vec3 origin,forward,right,up;
-};
 Frame frame(const Lod& lod, const CameraOverride& camera, float scale) {
     if (!(camera.lens_mm>0 && std::isfinite(camera.lens_mm)))
         throw std::invalid_argument("camera requires a finite positive lens");
@@ -151,15 +149,13 @@ Pixel sample(const Scene& scene,const Rig& rig,Vec3 p,Vec3 dir,std::uint64_t key
 }
 } // namespace
 
-std::vector<std::uint8_t> render(const Lod& lod, const Settings& settings, std::string_view preset,
-        unsigned resolution,unsigned samples,float framing_scale,const CameraOverride* camera) {
+static std::vector<std::uint8_t> beauty(const Lod& lod, const Settings& settings, const Rig& rig,
+        unsigned resolution,unsigned samples,float framing_scale,const Frame& frame_data) {
     if (!resolution || resolution>4096 || !samples || samples>1024 ||
         !std::isfinite(framing_scale) || framing_scale<1)
         throw std::invalid_argument("icon requires resolution 1..4096, samples 1..1024 and framing scale >= 1");
     check_cancel(settings);
-    const auto rig=rig_for(preset);
     const Scene scene(lod,settings,true);
-    const auto frame_data=frame(lod,camera?*camera:rig.camera,framing_scale);
     std::vector<std::uint8_t> rgba(4ull*resolution*resolution);
     const auto byte=[](float x){return static_cast<std::uint8_t>(std::lround(sat(x)*255));};
     parallel_for(resolution,settings,[&](std::size_t y){
@@ -186,5 +182,20 @@ std::vector<std::uint8_t> render(const Lod& lod, const Settings& settings, std::
         }
     });
     return rgba;
+}
+std::vector<std::uint8_t> render(const Lod& lod,const Settings& settings,std::string_view preset,
+        unsigned resolution,unsigned samples,float framing_scale,const CameraOverride* camera) {
+    const auto rig=rig_for(preset);
+    const auto view=frame(lod,camera?*camera:rig.camera,framing_scale);
+    return beauty(lod,settings,rig,resolution,samples,framing_scale,view);
+}
+
+std::vector<std::uint8_t> render_comparison(const Lod& original,const Lod& processed,
+        const Settings& settings,std::string_view preset,unsigned samples,float framing_scale,
+        const CameraOverride* camera) {
+    const auto rig=rig_for(preset);
+    const auto view=frame(original,camera?*camera:rig.camera,framing_scale);
+    auto final=beauty(processed,settings,rig,512,samples,framing_scale,view);
+    return comparison_sheet(original,processed,view,settings,final);
 }
 } // namespace cop2

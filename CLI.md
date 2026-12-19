@@ -13,6 +13,12 @@ directory. Override any individual destination with `--output PATH` for the main
 a path after its flag, such as `--icon ./images/Dragon.png`. Explicit relative paths resolve
 from the working directory. Standalone `render` defaults to a sibling PNG.
 
+Add `--comparison` to an optimized or HSR build for a 1536 × 512 diagnostic PNG. The left and
+middle panels show every LOD0 triangle edge, even those inside the model. Counts include transparent
+parts. The right panel shows the final model with UGC lighting. All three share the original camera
+fit. Use `--comparison PATH.png` to override the default `.comparison.png`. The ordinary
+icon remains optional. For tall models, increasing TOML `framing` leaves more space for labels.
+
 Extract the distribution. From its directory run the following with your own paths. In PowerShell
 use `.\bin\cop2.exe` for the executable. Create the output directory first.
 

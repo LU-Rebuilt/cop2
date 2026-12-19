@@ -4,7 +4,7 @@
 namespace cop2 {
 struct Options : Request {
     std::string command;
-    std::filesystem::path source, output, report, config, collision, mask, icon;
+    std::filesystem::path source, output, report, config, collision, mask, icon, comparison;
     bool replace{}, timings{};
 };
 Options parse_options(int argc, char** argv);

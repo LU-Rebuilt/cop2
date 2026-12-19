@@ -20,7 +20,7 @@ struct Request {
     bool materials{}, hsr{}, lighting{}, optimize{};
     Lighting light;
     Visibility visibility;
-    bool automatic_ground{}, include_mask{}, include_collision{};
+    bool automatic_ground{}, include_mask{}, include_collision{}, include_comparison{};
     std::vector<Box> collision_boxes;
     Image image{};
     std::string preset{"BrickBuild"};
@@ -52,7 +52,7 @@ struct Result {
     std::vector<Mask> masks;
     std::vector<BakeStats> bakes;
     lu::brick::NifResult nif;
-    std::vector<std::uint8_t> collision, image;
+    std::vector<std::uint8_t> collision, image, comparison;
     std::uint32_t rgba_crc{};
     int shader_id{100};
     std::map<std::string,double> stage_ms;

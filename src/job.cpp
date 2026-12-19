@@ -66,6 +66,7 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     if(!build && (o.hsr||o.lighting||o.materials||o.include_collision))
         throw std::invalid_argument("processing requires build");
     if(o.include_mask&&!o.hsr) throw std::invalid_argument("mask requires HSR");
+    if(o.include_comparison && !o.hsr) throw std::invalid_argument("comparison requires --optimize or --hsr");
     if(o.operation==Operation::Render && o.image==Image::None) throw std::invalid_argument("render requires image");
     if(o.operation==Operation::Inspect && o.image!=Image::None) throw std::invalid_argument("inspect cannot render");
 #ifndef COP2_TRACING
@@ -128,6 +129,8 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     if(!build) return result;
 #ifdef COP2_TRACING
     std::string fallback;
+    Lod original;
+    if(o.include_comparison) original=model.lods.front();
 #ifdef COP2_GPU
     std::unique_ptr<gpu::Session> session;
     // One full batch of LOD0 triangles at the standard HSR settings.
@@ -207,6 +210,11 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     if(o.optimize) stage("layout",[&]{ for(auto& lod:model.lods) optimize_layout(lod); });
     if(o.hsr||o.lighting) result.processed=describe(model);
     if(o.image!=Image::None) image(model.lods[0]);
+    if(o.include_comparison) stage("comparison",[&] {
+        auto pixels=render_comparison(original,model.lods.front(),o.settings,o.preset,o.samples,
+                                      o.framing,o.camera?&*o.camera:nullptr);
+        result.comparison=encode_png(1536,512,pixels);
+    });
 #endif
     stage("export",[&]{ result.nif=write_nif(model); });
     result.stage_ms["readback"]=result.nif.readback_ms;

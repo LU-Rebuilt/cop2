@@ -114,7 +114,7 @@ Options parse_options(int argc, char** argv) {
         if (key == "--super-emissive") { o.lighting=o.light.super_emissive=true; continue; }
         if (key == "--hsr") { o.hsr = true; continue; }
         if (key == "--materials") { o.materials = true; continue; }
-        const bool optional=key=="--report" || key=="--icon" || key=="--mask" || key=="--collision";
+        const bool optional=key=="--report" || key=="--icon" || key=="--mask" || key=="--collision" || key=="--comparison";
         if (optional && (i+1==argc || std::string_view(argv[i+1]).starts_with("--"))) continue;
         if (++i >= argc || std::string_view(argv[i]).starts_with("--") || !argv[i][0])
             throw std::invalid_argument("missing value for " + key);
@@ -125,6 +125,7 @@ Options parse_options(int argc, char** argv) {
         else if (key == "--report") o.report = path;
         else if (key == "--output") o.output = path;
         else if (key == "--icon") o.icon = path;
+        else if (key == "--comparison") o.comparison = path;
         else if (key == "--preset") o.preset = argv[i];
         else if (key == "--mask") o.mask = path;
         else if (key == "--collision") o.collision = path;
@@ -145,11 +146,18 @@ Options parse_options(int argc, char** argv) {
     if(seen.contains("--icon")) derive(o.icon,".dds");
     if(seen.contains("--mask")) derive(o.mask,".mask.json");
     if(seen.contains("--collision")) derive(o.collision,".hkx");
+    if(seen.contains("--comparison")) {
+        derive(o.comparison,".comparison.png");
+        auto ext=o.comparison.extension().string();
+        for(auto& c:ext) if(c>='A' && c<='Z') c+='a'-'A';
+        if(ext!=".png") throw std::invalid_argument("comparison requires .png");
+        o.include_comparison=true;
+    }
     if (!o.icon.empty() && o.command!="build") throw std::invalid_argument("--icon requires build");
     if (o.command=="render") {
         o.icon=o.output;
     }
-    if (o.icon.empty() && seen.contains("--preset")) throw std::invalid_argument("--preset needs an image");
+    if (o.icon.empty() && !o.include_comparison && seen.contains("--preset")) throw std::invalid_argument("--preset needs an image");
     if (!o.mask.empty() && !o.hsr) throw std::invalid_argument("--mask requires HSR");
 #ifndef COP2_TRACING
     if (!o.icon.empty() || o.hsr || o.lighting) throw std::invalid_argument("optimization requires COP2_TRACING");
@@ -165,7 +173,7 @@ Options parse_options(int argc, char** argv) {
 #endif
         if (o.command != "build") throw std::invalid_argument("collision requires build");
     }
-    for (const auto& p : {o.report, o.output, o.collision, o.mask, o.icon}) {
+    for (const auto& p : {o.report, o.output, o.collision, o.mask, o.icon, o.comparison}) {
         if (!p.empty() && !o.config.empty() && fs::exists(p) && fs::equivalent(p, o.config))
             throw std::invalid_argument("output would overwrite configuration");
     }

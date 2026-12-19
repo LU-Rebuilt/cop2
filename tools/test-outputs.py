@@ -1,6 +1,7 @@
 """Exercise CLI output plans with a private client and a disposable copy of a source."""
 from pathlib import Path
 import shutil
+import json
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,8 @@ with tempfile.TemporaryDirectory() as tmp:
         p = subprocess.run([exe, "build", source.name, "--client", client, *args],
                            cwd=root, capture_output=True)
         assert (p.returncode != 0) == fails, p.stderr
+        if not fails:
+            return json.loads(p.stdout)
 
     run("--collision", "--icon", "--report", "--hsr", "--mask")
     for suffix in (".nif", ".hkx", ".dds", ".report.json", ".mask.json"):
@@ -30,5 +33,16 @@ with tempfile.TemporaryDirectory() as tmp:
     run("--output", "custom.nif", "--icon", "test.png", fails=True)
     assert not (root/"custom.nif").exists()
     assert source.read_bytes() == original
+    run("--comparison", fails=True)
+    run("--hsr", "--comparison", "sheet.jpg", fails=True)
+    run("--optimize", "--replace", "--icon")
+    regular = [(root/("Brick.v2"+s)).read_bytes() for s in (".nif", ".dds")]
+    r=run("--optimize", "--replace", "--icon", "--comparison")["comparison"]
+    assert r["removed"] == r["before"] - r["after"]
+    assert abs(r["reductionPercent"] - r["removed"]*100/r["before"]) < 1e-6
+    assert (root/"Brick.v2.comparison.png").is_file()
+    assert regular == [(root/("Brick.v2"+s)).read_bytes() for s in (".nif", ".dds")]
+    run("--hsr", "--replace", "--comparison", dest/"cross.png", "--preset", "Car")
+    assert (dest/"cross.png").is_file()
     assert not list(root.rglob(".cop2-*"))
     print("Output names, overrides and failure cleanup passed")

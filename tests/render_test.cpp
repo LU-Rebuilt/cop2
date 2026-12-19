@@ -29,6 +29,31 @@ int main() try {
     cop2::Settings settings;
     settings.threads=1;
     cop2::CameraOverride camera{{0,0,-1},{0,1,0},50};
+    {
+        Lod box(1);
+        auto& cube=box[0];
+        for(int k=0;k<8;++k)
+            cube.vertices.push_back({{k&1?1.f:-1.f,k&2?1.f:-1.f,k&4?1.f:-1.f},{0,0,1},{1,1,1,0}});
+        cube.indices={0,2,1,1,2,3,4,5,6,5,7,6,0,1,4,1,5,4,2,6,3,3,6,7,
+                      0,4,2,2,4,6,1,3,5,3,7,5};
+        auto original=box;
+        auto& interior=original.emplace_back();
+        interior.vertices={{{-.6f,.3f,0}},{{.6f,.3f,0}},{{0,-.3f,0}}};
+        interior.indices={0,1,2};
+        auto sheet=cop2::render_comparison(original,box,settings,"BrickBuild",1,1.25f,&camera);
+        require(sheet.size()==1536*512*4,"sheet size");
+        int visible=0;
+        for(int y=170;y<230;++y) for(int x=245;x<265;++x) {
+            auto i=(y*1536+x)*4;
+            if(sheet[i]>sheet[i+1] && sheet[i+1]>sheet[i+2]) ++visible;
+            require(!sheet[i+512*4],"processed box should be black between edges");
+        }
+        require(visible>=20,"enclosed triangle must show through closed box");
+        auto reference=render(box,settings,"BrickBuild",512,1,1.25f,&camera);
+        for(int y=40;y<512;++y)
+            require(std::equal(reference.begin()+y*2048,reference.begin()+(y+1)*2048,
+                      sheet.begin()+4*(1536*y+1024)),"beauty projection or lighting mismatch");
+    }
     auto front=[&] { return render(lod,settings,"BrickBuild",32,16,1.25f,&camera); };
     auto rgba=front();
     constexpr auto center=4*(32*16+16);

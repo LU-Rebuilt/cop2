@@ -71,6 +71,12 @@ void run(const cop2::Options& o) {
         result["lods"]=geometry(job.original);
         result["ranges"]=o.ranges;
     }
+    if(!job.comparison.empty()) {
+        const auto before=job.original.front().triangles, after=job.processed.front().triangles;
+        outputs.stage(o.comparison,job.comparison);
+        result["comparison"]={{"before",before},{"after",after},{"removed",before-after},
+            {"reductionPercent",100.0*(before-after)/before},{"preset",o.preset},{"panelSize",512}};
+    }
     if(o.materials) {
         result["variation"]=o.settings.variation;
         result["seed"]=o.settings.seed;
@@ -150,6 +156,7 @@ int main(int argc, char** argv) {
 #ifdef COP2_TRACING
                      "cop2 render MODEL.nif [--output IMAGE.png] [--preset BrickBuild|Car|Rocket]\n"
                      "Build also supports --icon [IMAGE.dds|IMAGE.png] and --preset\n"
+                     "Comparison: --optimize --comparison [SHEET.png]\n"
                      "Processing: --optimize or individual --materials --hsr --bake [--super-emissive]\n"
                      "Visibility: --hsr [--mask [FILE.json]]\n"
 #endif
