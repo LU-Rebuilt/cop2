@@ -256,6 +256,125 @@ struct Transform {
         return v;
     }
 };
+// The reader retains v2/v4 originals, but its flat view discards group placement
+// and surface overrides. Rebuild local-to-model poses in double precision before
+// converting to the same single-bone input as a rigid v5 part.
+struct Pose {
+    using V=std::array<double,3>;
+    V a{1,0,0}, b{0,1,0}, c{0,0,1}, t{};
+    V apply(V v, V offset={}) const {
+        for (int i=0;i<3;++i) offset[i]+=v[0]*a[i]+v[1]*b[i]+v[2]*c[i];
+        return offset;
+    }
+    Pose child(const auto& node) const {
+        V delta{}, pivot{};
+        if constexpr (requires { node.rot_piv_w; }) {
+            if (node.rot_piv_w!=1) throw Error("unsupported homogeneous LXFML rotation pivot");
+            delta={node.x,node.y,node.z};
+            pivot={node.rot_piv_x,node.rot_piv_y,node.rot_piv_z};
+        } else delta={node.tx,node.ty,node.tz};
+        Pose local;
+        if (node.angle!=0) {
+            const double norm=std::hypot(double(node.ax),double(node.ay),double(node.az));
+            if (!std::isfinite(norm) || !norm) throw Error("invalid legacy rotation axis");
+            const double x=node.ax/norm,y=node.ay/norm,z=node.az/norm;
+            const double radians=node.angle*std::numbers::pi/180;
+            const double k=std::cos(radians), s=std::sin(radians), r=1-k;
+            local.a={k+x*x*r,y*x*r+s*z,z*x*r-s*y};
+            local.b={x*y*r-s*z,k+y*y*r,z*y*r+s*x};
+            local.c={x*z*r+s*y,y*z*r-s*x,k+z*z*r};
+            auto rotated=local.apply(pivot);
+            for(int i=0;i<3;++i) delta[i]+=pivot[i]-rotated[i];
+        }
+        return {apply(local.a),apply(local.b),apply(local.c),apply(delta,t)};
+    }
+    void place(assets::LxfmlPart& p) const {
+        auto* m=p.bones.at(0).transform;
+        for(auto& v:{a,b,c,t}) for(double value:v) *m++=static_cast<float>(value);
+    }
+};
+
+struct Legacy {
+    std::map<const assets::LxfmlPart*,std::map<int,int>> overrides;
+    std::set<const assets::LxfmlPart*> merged;
+};
+
+// The client 75535 tube runs from z=0 to z=-1.6. Accept only this exact
+// authored assembly and local pose. Never collapse reposed or recolored parts.
+bool rigid_assembly(const assets::LxfmlV2Group& g,const auto& available) {
+    if(!g.groups.empty() || g.bricks.size()!=2) return false;
+    const auto& first=g.bricks.front();
+    const auto& end=g.bricks.back();
+    if(first.assembly_id!=75535 || first.brick_id!=6220 || end.brick_id!=6221 ||
+       end.x || end.y || end.z!=-1.6 || end.angle!=180 || end.ax || end.ay!=1 || end.az ||
+       end.rot_piv_x || end.rot_piv_y || end.rot_piv_z || end.rot_piv_w!=1) return false;
+    if(!first.has_assembly || !available(first.assembly_id) ||
+       (g.has_assembly && g.assembly_id!=first.assembly_id) ||
+       first.angle || first.x || first.y || first.z || !first.material_id) return false;
+    for(const auto& b:g.bricks) {
+        if(!b.has_assembly || b.assembly_id!=first.assembly_id ||
+           b.assembly_ref_id!=first.assembly_ref_id || b.material_id!=first.material_id ||
+           available(b.brick_id) || b.sub_bricks.size()>1) return false;
+        for(const auto& s:b.sub_bricks)
+            if(s.surface_id!=0 || s.material_id!=first.material_id) return false;
+    }
+    return true;
+}
+
+Legacy legacy_placements(assets::LxfmlFile& input,const auto& available,Model& output) {
+    Legacy legacy;
+    std::size_t index=0;
+    auto restore=[&](int ref,const Pose& pose,const auto& surfaces) {
+        auto& p=input.bricks.at(index++).parts.at(0);
+        if (p.ref_id!=ref) throw Error("legacy placement order mismatch");
+        pose.place(p);
+        for (const auto& s:surfaces) {
+            if (s.surface_id<0 || s.material_id<0 ||
+                !legacy.overrides[&p].emplace(s.surface_id,s.material_id).second)
+                throw Error("invalid or duplicate surface on part "+to_string(ref));
+        }
+    };
+    for (const auto& model:input.scene.models) for (const auto& group:model.groups) {
+        const auto frame=Pose{}.child(group);
+        for (const auto& p:group.parts) {
+            for (const auto& d:p.decorations) if (d.decoration_id)
+                throw Error("unsupported decoration "+to_string(d.decoration_id)+" on part "+to_string(p.ref_id));
+            restore(p.ref_id,frame.child(p),p.sub_materials);
+        }
+    }
+    // Match the reader's traversal, including loose model children after groups.
+    auto bricks=[&](const auto& parent,const Pose& frame) {
+        for(const auto& b:parent.bricks)
+            restore(b.brick_ref_id,frame.child(b),b.sub_bricks);
+    };
+    auto groups=[&](const auto& self,const auto& parent,const Pose& frame)->void {
+        for(const auto& g:parent.groups) {
+            const auto pose=frame.child(g);
+            if(rigid_assembly(g,available)) {
+                const int design=g.bricks.front().assembly_id;
+                auto& p=input.bricks.at(index++).parts.at(0);
+                p.design_id=design;
+                pose.place(p);
+                std::string note="using client assembly "+to_string(design)+" for missing legacy parts";
+                for(std::size_t i=0;i<g.bricks.size();++i) {
+                    note+=" "+to_string(g.bricks[i].brick_id)+" (ref "+to_string(g.bricks[i].brick_ref_id)+")";
+                    if(i) legacy.merged.insert(&input.bricks.at(index++).parts.at(0));
+                }
+                output.warnings.push_back(std::move(note));
+                continue;
+            }
+            bricks(g,pose);
+            self(self,g,pose);
+        }
+    };
+    for(const auto& model:input.v2_models) {
+        auto pose=Pose{}.child(model);
+        groups(groups,model,pose);
+        bricks(model,pose);
+    }
+    if (index && index!=input.bricks.size()) throw Error("ambiguous legacy placement layout");
+    return legacy;
+}
 } // namespace
 
 struct ResourceCache::State {
@@ -287,7 +406,7 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
                ResourceCache* resources) {
     checkpoint(limits);
     detail::check_xml(xml,limits);
-    const auto input=assets::lxfml_parse(xml);
+    auto input=assets::lxfml_parse(xml);
     if (input.bricks.empty()) throw Error("no placed bricks");
     Model output;
     for (const auto& note:input.unmodeled) {
@@ -295,19 +414,7 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
             throw Error("unresolved LXFML data " + note.substr(0,160));
         output.warnings.push_back(note);
     }
-    for (const auto& model:input.scene.models) for (const auto& group:model.groups)
-        for (const auto& part:group.parts) {
-            if (!part.sub_materials.empty() || !part.decorations.empty())
-                throw Error("unsupported legacy overrides on part " + to_string(part.ref_id));
-        }
-
-    auto check_v2 = [](const auto& self, const auto& group) -> void {
-        for (const auto& brick:group.bricks)
-            if (!brick.sub_bricks.empty())
-                throw Error("unsupported v2 subpart overrides on brick "+to_string(brick.brick_ref_id));
-        for (const auto& sub:group.groups) self(self,sub);
-    };
-    for (const auto& model:input.v2_models) check_v2(check_v2,model);
+    Legacy legacy;
 
     const auto root=resource_root(client);
     if (resources && !resources->state_) resources->state_ = std::make_unique<ResourceCache::State>();
@@ -323,6 +430,9 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
         Index primary, supplemental;
         const auto& library=index_library(main,lod,limits,primary,state ? &state->primary[lod] : nullptr);
         const auto& fallback=index_library(extra,lod,limits,supplemental,state ? &state->supplemental[lod] : nullptr);
+        if(!lod) legacy=legacy_placements(input,[&](int id) {
+            return library.contains(id) || fallback.contains(id);
+        },output);
         std::map<int,std::vector<assets::BrickGeometry>> cache;
         struct Missing { std::size_t count{}; int first{}; };
         std::map<int,Missing> missing;
@@ -331,12 +441,13 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
             if (brick.parts.empty()) throw Error("empty brick " + to_string(brick.ref_id));
             for (const auto& part:brick.parts) {
                 checkpoint(limits);
+                if (legacy.merged.contains(&part)) continue;
                 const int id=part.design_id;
                 try {
                     if (part.bones.size()!=1) throw Error("missing transform or unsupported flex");
                     if (!part.decoration.empty()) for (auto dec:slots(part.decoration))
                         if (dec) throw Error("unsupported decoration "+to_string(dec));
-                    const auto materials=slots(part.materials);
+                    auto materials=slots(part.materials);
                     const Transform transform(part.bones.front());
                     if (!library.contains(id) && !fallback.contains(id)) {
                         auto& item=missing[id];
@@ -361,6 +472,15 @@ Model assemble(std::span<const std::uint8_t> xml, const fs::path& client, const 
                             design.push_back(geometry(entry.second,limits,output.resources[key]));
                         }
                     }
+                    if(auto it=legacy.overrides.find(&part);it!=legacy.overrides.end()) {
+                        materials.resize(design.size());
+                        for(auto [slot,material]:it->second) {
+                            if(std::size_t(slot)>=design.size())
+                                throw Error("missing material surface "+to_string(slot));
+                            if(material) materials[slot]=material;
+                        }
+                    }
+                    if(!materials.front()) throw Error("missing base material, specify a material for this part");
                     for (std::size_t sub=0;sub<design.size();++sub) {
                         int mid=sub<materials.size()?materials[sub]:0;
                         if (!mid) mid=materials.front();

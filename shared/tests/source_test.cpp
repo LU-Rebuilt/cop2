@@ -27,11 +27,12 @@ int main() try {
         ~Cleanup(){std::error_code ec; fs::remove_all(root,ec);}
     } cleanup{root};
     auto res=root/"ReS";
-    save(res/"BRICKDB.ZIP",zip("materials.xml",R"(<Materials><Material MatID="330" Red="25" Green="75" Blue="255" Alpha="150" MaterialType="shinyPlastic"/></Materials>)"));
+    save(res/"BRICKDB.ZIP",zip("materials.xml",R"(<Materials><Material MatID="330" Red="25" Green="75" Blue="255" Alpha="150" MaterialType="shinyPlastic"/><Material MatID="21" Red="255" Green="0" Blue="0" Alpha="255" MaterialType="shinyPlastic"/></Materials>)"));
     for (int lod=0;lod<3;++lod) {
         const auto dir=res/(lod==1?"Bricks_ldd":"")/"BrickPrimitives"/("LoD"+std::to_string(lod));
         save(dir/"2.G",triangle());
         save(dir/"2.g1",triangle());
+        save(dir/"75535.g",triangle());
     }
     const auto model=assemble(xml,root);
     for (const auto& lod:model.lods) {
@@ -41,6 +42,49 @@ int main() try {
         require(m.surface==Surface::Transparent && m.vertices[0].color[3]==150.f/255,"wrong opacity");
         require(m.indices[1]==2 && m.vertices[1].position==Vec3{2,4,5},"mirrored transform");
     }
+    auto load=[&](std::string source) {
+        return assemble(read_xml(zip("IMAGE100.LXFML",source)),root);
+    };
+    auto scene=[](std::string overrides) {
+        return R"(<LXFML versionMajor="4"><Scene><Model><Group tx="3" angle="90" ax="0" ay="0" az="1"><Part refID="5" designID="2" materialID="330" assemblyID="7" tx="2">)"
+            +overrides+"</Part></Group></Model></Scene></LXFML>";
+    };
+    const auto old=load(scene(R"(<SubMaterial surfaceID="1" materialID="21"/>)"));
+    for(const auto& lod:old.lods) {
+        require(lod.size()==2 && lod[0].material==330 && lod[1].material==21,"legacy surface override");
+        require(lod[1].vertices[1].position==Vec3{3,3,0},"legacy group pose");
+    }
+    rejects([&]{load(scene(R"(<SubMaterial surfaceID="2" materialID="21"/>)"));},"missing material surface");
+    rejects([&]{load(scene(R"(<SubMaterial surfaceID="1"/><SubMaterial surfaceID="1"/>)"));},"duplicate surface");
+    rejects([&]{load(scene(R"(<Decoration decorationID="1"/>)"));},"unsupported decoration");
+    const auto v2=load(R"(<LXFML majorVersion="2" minorVersion="1"><Models><Model x="1">
+        <Brick brickID="2" brickRefID="1" materialID="21"/>
+        <Group y="1"><Group angle="90" az="1" rotPivX="1">
+        <Brick brickID="2" brickRefID="2" x="2"><SubBrick surfaceID="0" materialID="330"/>
+        <SubBrick surfaceID="1" materialID="21"/></Brick>
+        </Group></Group></Model></Models></LXFML>)");
+    for(const auto& lod:v2.lods) {
+        require(lod.size()==4 && lod[0].part==2 && lod[2].part==1,"v2 part placement");
+        require(lod[0].material==330 && lod[1].material==21 && lod[2].material==21,"v2 surfaces");
+        require(lod[0].vertices[0].position==Vec3{2,2,0} && lod[2].vertices[0].position==Vec3{1,0,0},
+                "nested v2 rotation pivot");
+    }
+    auto assembly=[](int color,std::string offset="-1.6") {
+        return std::string(R"(<LXFML majorVersion="2" minorVersion="1"><Models><Model><Group z="5">
+            <Brick brickRefID="7" assemblyID="75535" assemblyRefID="5" brickID="6220" materialID="21"/>
+            <Brick brickRefID="8" assemblyID="75535" assemblyRefID="5" brickID="6221"
+               angle="180" ay="1" z=")")+offset+R"(" materialID=")"+
+            std::to_string(color)+R"("/></Group></Model></Models></LXFML>)";
+    };
+    const auto rigid=load(assembly(21));
+    require(!rigid.warnings.empty(),"missing assembly diagnostic");
+    for(const auto& lod:rigid.lods)
+        require(lod.size()==1 && lod[0].design==75535 && lod[0].part==7 &&
+                lod[0].vertices.front().position==Vec3{0,0,5},"assembly fallback");
+    rejects([&]{load(assembly(330));},"missing designs");
+    rejects([&]{load(assembly(21,"-1.5"));},"missing designs");
+    rejects([&]{load(R"(<LXFML majorVersion="2"><Models><Model><Brick brickID="2"/></Model></Models></LXFML>)");},
+            "missing base material");
     Limits low;
     low.max_vertices=17;
     rejects([&]{assemble(xml,res,low);},"budget");
