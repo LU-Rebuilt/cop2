@@ -1,6 +1,9 @@
 #include "cop2/inspect.h"
 #include "cop2/options.h"
 #include "files.h"
+#ifdef COP2_COLLISION
+#include "lu/brick/collision.h"
+#endif
 #include <nlohmann/json.hpp>
 #include <zlib.h>
 #include <algorithm>
@@ -58,6 +61,14 @@ void run(const cop2::Options& o) {
         result["warnings"] = model.warnings;
         result["ranges"] = model.ranges;
         if (o.command == "build") {
+#ifdef COP2_COLLISION
+            if (!o.collision.empty()) {
+                const auto hkx = write_collision(model);
+                result["collisionBytes"] = hkx.size();
+                result["warnings"].push_back("Experimental fixed LOD0 mesh without MOPP. Native collision unverified.");
+                outputs.stage(o.collision, hkx);
+            }
+#endif
             const auto nif = write_nif(model);
             result["shapes"] = nif.shapes;
             result["nifBytes"] = nif.bytes.size();
@@ -77,7 +88,11 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
         std::cout << "cop2 inspect MODEL.lxf[ml] [--client DIR]\n"
                      "cop2 build MODEL.lxf[ml] --client DIR --output MODEL.nif\n"
-                     "Options: --config FILE.toml --report FILE.json --replace\n";
+                     "Options: --config FILE.toml --report FILE.json --replace\n"
+#ifdef COP2_COLLISION
+                     "Experimental: --collision FILE.hkx (fixed LOD0 mesh without MOPP)\n"
+#endif
+                     ;
         return 0;
     }
     try {

@@ -53,6 +53,7 @@ Options parse_options(int argc, char** argv) {
         else if (key == "--client") client = path;
         else if (key == "--report") o.report = path;
         else if (key == "--output") o.output = path;
+        else if (key == "--collision") o.collision = path;
         else throw std::invalid_argument("unknown option: " + key);
     }
     if (!o.config.empty()) read_config(o);
@@ -61,7 +62,13 @@ Options parse_options(int argc, char** argv) {
         throw std::invalid_argument("inspect uses --report, not --output");
     if (o.command == "build" && (o.client.empty() || o.output.empty()))
         throw std::invalid_argument("build requires --client and --output");
-    for (const auto& p : {o.report, o.output}) {
+    if (!o.collision.empty()) {
+#ifndef COP2_COLLISION
+        throw std::invalid_argument("collision support requires -DLU_BRICK_COLLISION=ON");
+#endif
+        if (o.command != "build") throw std::invalid_argument("collision requires build");
+    }
+    for (const auto& p : {o.report, o.output, o.collision}) {
         if (!p.empty() && !o.config.empty() && fs::exists(p) && fs::equivalent(p, o.config))
             throw std::invalid_argument("output would overwrite configuration");
     }

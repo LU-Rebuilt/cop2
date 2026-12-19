@@ -32,6 +32,10 @@ The separate `shared` CMake project exposes `lu::brick` using pinned lu-assets r
 It is staged here for private development and can consume an existing lu_assets target. The public library
 has not changed. Build with `-DCOP2_TRACING=OFF` to omit Embree for the plain path.
 
+For experimental collision configure with `-DLU_BRICK_COLLISION=ON` and add `--collision model.hkx`
+to a build. This emits one fixed, unaccelerated mesh using all original LOD0 triangles, including transparent
+ones. The SDK reader verifies the serialized geometry. Native client and server behavior remains unverified.
+
 Licensed under the [GNU Affero General Public License v3.0](LICENSE).
 
 ## Plan

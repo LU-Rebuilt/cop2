@@ -22,7 +22,7 @@ repository until upstream integration.
 | 6. UGC rendering | Pending BrickBuild, Car and Rocket image comparisons. |
 | 7. Hardening | Pending untrusted input limits, cancellation, resource and performance tests. |
 | 8. Release | Pending Windows and Linux distribution tests. |
-| HKX | Independent late delivery. Verify the current upstream writer and client behavior without delaying visual work. |
+| HKX | Experimental fixed LOD0 mesh and aperture tests passed on all three compilers. No MOPP acceleration. Native checks still pending. |
 
 ## Evidence
 
