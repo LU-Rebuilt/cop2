@@ -1,4 +1,5 @@
 #include "cop2/image_io.h"
+#include "netdevil/modular/modular.h"
 #include "gamebryo/nif/nif_reader.h"
 #include "gamebryo/nif/nif_writer.h"
 #include <zlib.h>
@@ -97,31 +98,30 @@ void geometry() {
     check(lod.front().surface==Surface::SuperEmissive && v.glow[0]==.25f &&
           v.uv[1]==.2f && !warnings.empty(),"glow and UV");
     check(std::abs(v.position[0])<.0001f && std::abs(v.position[1]-8)<.0001f,"world pose");
-    std::array<cop2::Module,3> parts{};
-    for(auto& p:parts) p.nif=lu::assets::nif_write(file);
-    parts[1].anchor="socket";
-    parts[1].fallback=Vec3{1,0,0};
-    parts[2].parent=1;
-    parts[2].anchor="tip";
-    parts[2].fallback=Vec3{0,0,3};
-    auto assembled=cop2::assemble_modules(parts,{0,2,0,0},{},warnings);
+    lu::modular::Assembly assembly;
+    assembly.rotation={0,2,0,0};
+    assembly.build_type=3;
+    for(int i=0;i<3;++i) assembly.parts.emplace_back().nif=lu::assets::nif_parse(lu::assets::nif_write(file));
+    assembly.parts.back().offset={1,0,3};
+    auto assembled=cop2::module_geometry(assembly,{},warnings);
     check(assembled.size()==3,"module count");
     auto tip=assembled[2].vertices.at(1);
     check(std::abs(tip.position[0]+1)<.0001f && std::abs(tip.position[1]-8)<.0001f &&
           std::abs(tip.position[2]+3)<.0001f && tip.normal[2]<-.999f,"chain and placement rotation");
     auto fails=[&](Limits limits) {
-        try { cop2::assemble_modules(parts,{0,0,0,1},limits,warnings); }
+        try { cop2::module_geometry(assembly,limits,warnings); }
         catch(const std::runtime_error&) { return; }
         throw std::runtime_error("accepted invalid modular input");
     };
     Limits limits;
     limits.max_triangles=2;
     fails(limits);
-    parts[2].parent=2;
-    fails({});
-    parts[2].parent=1;
-    parts[2].fallback.reset();
-    fails({});
+    check(lu::modular::parse_lots("0:1:4713+1:4714+1:4715").back()==4715,"inventory LDF");
+    for(auto bad:{"1:1+1:2","1:1+1:1+1:2","1:2+1:3+1:0","1:2+1:3+1:4+","1:4+1:3+1:2147483648"}) {
+        try { lu::modular::parse_lots(bad); }
+        catch(const std::runtime_error&) { continue; }
+        throw std::runtime_error("invalid LDF accepted");
+    }
 }
 
 void inspect(const char* path) {

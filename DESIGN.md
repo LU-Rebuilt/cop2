@@ -201,6 +201,11 @@ for rendering” — Christopher, 2026-12-19. Resolve saved LOTs against the eff
 the named module connections, apply the build rotation once, and render the assembled NIF geometry
 without optimizing it again. Keep player data and database queries outside COP2.
 
+“Move modular assembly into lu-assets, have COP2 accept assemblyPartLOTs directly and get rid of the
+build.json intermediary.” — Christopher, 2026-12-19. lu-assets resolves the effective client's FDB
+and returns separate NIF instances with offsets and one placement rotation. COP2 handles only
+the icon view, including the car half-turn, and flattens the assembly for the renderer.
+
 ### Comparison sheet
 
 The optional `--comparison` diagnostic produces a single 1536 × 512 PNG. Place three 512 × 512

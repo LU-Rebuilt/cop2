@@ -15,8 +15,7 @@ enum class Backend { Auto, Cpu, Gpu };
 struct Request {
     Backend backend{Backend::Auto};
     Operation operation{Operation::Build};
-    std::span<const Module> modules;
-    std::array<float,4> module_rotation{0,0,0,1};
+    std::string assembly_part_lots;
     std::filesystem::path client;
     bool ldraw{};
     std::string_view mapping_xml;
@@ -49,6 +48,8 @@ struct Dispatch {
 };
 
 struct Result {
+    std::vector<std::filesystem::path> module_assets;
+    std::string image_preset;
     std::vector<Dispatch> dispatches;
     Inventory inventory;
     std::map<std::string,std::uint32_t> resources;

@@ -24,14 +24,19 @@ once. HSR-only builds label that time HSR. Timing varies per run, so comparison 
 
 ### Modular icons
 
-`cop2 render build.json --client ./Client --output icon.dds` takes a trusted resolved assembly.
-Use a JSON object with `rotation` (normalized on read, XYZW) and `modules` ordered from the
-root outward. Three entries select Rocket and seven select Car. Each entry has an `asset` NIF
-path relative to Client/res. Every child also names a zero-based earlier `parent`, an `anchor`
-node and optionally a `fallback` XYZ offset from the parent module XML. Align matching named
-nodes, otherwise attach the child origin. Missing parent anchors require a fallback. Apply
-the build rotation once, after assembly. Module assets share the geometry and input byte limits.
-The caller resolves game-specific part IDs and topology. No game database is required in COP2.
+Pass the saved assemblyPartLOTs value directly. Quote the whole value and specify an output.
+
+```sh
+cop2 render --modules "1:4713+1:4714+1:4715" --client ./Client --output rocket.dds
+cop2 render --modules "1:8129+1:8130+1:8131+1:8132+1:8133+1:8134+1:8135" --client ./Client --output car.png
+```
+
+The unpacked client's res/cdclient.fdb and module NIFs determine placement, build type
+and preset. An inventory XML string with the outer 0: prefix is also accepted. No station
+or module export is needed. Each build requires three distinct rocket slots or seven
+distinct car slots. Part order does not matter. The mesh byte and geometry limits apply
+across the assembly. In the C++ API set Request::assembly_part_lots and use Operation::Render
+with an empty input span. The server retains ownership of build IDs and player records.
 
 ### Examples
 

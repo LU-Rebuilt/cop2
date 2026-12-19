@@ -1,6 +1,7 @@
 #include "cop2/image_io.h"
 #include "gamebryo/nif/nif_reader.h"
 #include "math3.h"
+#include "netdevil/modular/pose.h"
 
 #include <zlib.h>
 
@@ -120,41 +121,7 @@ Vec3 normal_direction(Vec3 p) {
     return p;
 }
 
-struct Pose {
-    std::array<Vec3,3> basis{{{1,0,0},{0,1,0},{0,0,1}}};
-    Vec3 origin{};
-    float scale = 1;
-    Vec3 rotate(Vec3 v) const {
-        Vec3 p{};
-        for (int i=0; i<3; ++i)
-            for (int j=0; j<3; ++j) p[i] += basis[j][i]*v[j];
-        return p;
-    }
-    Vec3 point(lu::assets::Vec3 v) const {
-        Vec3 p = rotate({v.x,v.y,v.z});
-        for (int i=0; i<3; ++i) {
-            p[i] = origin[i] + scale*p[i];
-            require(std::isfinite(p[i]), "NIF: invalid transformed vertex");
-        }
-        return p;
-    }
-    Pose child(const lu::assets::NifNode& n, bool placement) const {
-        Pose result = *this;
-        result.scale *= n.scale;
-        require(std::isfinite(result.scale) && result.scale != 0, "NIF: invalid scale");
-        if (placement) return result; // LU replaces object root pose, retaining its scale
-        result.origin = point(n.translation);
-        auto [x,y,z,w] = n.rotation;
-        const float len = std::sqrt(x*x+y*y+z*z+w*w);
-        require(std::isfinite(len) && len > 0, "NIF: invalid rotation");
-        x/=len; y/=len; z/=len; w/=len;
-        result.basis = {
-            rotate({1-2*(y*y+z*z), 2*(x*y+w*z), 2*(x*z-w*y)}),
-            rotate({2*(x*y-w*z), 1-2*(x*x+z*z), 2*(y*z+w*x)}),
-            rotate({2*(x*z+w*y), 2*(y*z-w*x), 1-2*(x*x+y*y)})};
-        return result;
-    }
-};
+using lu::modular::Pose;
 
 struct Entry {
     std::int32_t id;
@@ -219,10 +186,7 @@ Bytes encode_dds(unsigned width, unsigned height, View rgba) {
 
 // Iterate from LU's first stream root. At each range node child zero
 // represents highest detail, including intentionally empty material groups.
-using Anchors = std::map<std::string,Vec3>;
-static Lod read_lod(View data, std::vector<std::string>& warnings, const Limits& budget, Anchors* anchors) {
-    require(!data.empty() && data.size() <= budget.max_input_bytes, "NIF: input exceeds size budget or is empty");
-    const auto file = lu::assets::nif_parse(data);
+static Lod read_lod(const lu::assets::NifFile& file, std::vector<std::string>& warnings, const Limits& budget) {
     require(!file.roots.empty(), "NIF: missing object root");
     const auto root = file.roots.front();
     std::vector<const lu::assets::NifNode*> nodes(file.num_blocks);
@@ -248,12 +212,10 @@ static Lod read_lod(View data, std::vector<std::string>& warnings, const Limits&
         require(!seen[id], "NIF: cyclic or shared child node");
         seen[id] = true;
         const auto& n = *nodes[id];
-        if ((n.flags & 1) && !anchors) continue;
+        if (n.flags & 1) continue;
         const bool level = n.type_name == "NiLODNode";
         const bool placement = id == root && !has_parent && (level || n.type_name == "NiNode");
         const auto local = entry.parent.child(n,placement);
-        if (anchors && !n.name.empty()) anchors->try_emplace(n.name,local.origin);
-        if (n.flags & 1) continue;
         for (auto i : n.properties) {
             if (i >= 0 && materials.at(i)) entry.material = materials.at(i);
         }
@@ -313,42 +275,33 @@ static Lod read_lod(View data, std::vector<std::string>& warnings, const Limits&
 }
 
 Lod read_nif_lod(View data, std::vector<std::string>& warnings) {
-    return read_lod(data,warnings,{},nullptr);
+    const Limits budget;
+    require(!data.empty() && data.size() <= budget.max_input_bytes,"invalid NIF input size");
+    return read_lod(lu::assets::nif_parse(data),warnings,budget);
 }
 
-Lod assemble_modules(std::span<const Module> parts, std::array<float,4> rotation,
-                     const Limits& limits, std::vector<std::string>& warnings) {
-    require(parts.size()==3 || parts.size()==7,"expected three rocket or seven car parts");
+Lod module_geometry(const lu::modular::Assembly& assembly, const Limits& limits,
+                    std::vector<std::string>& warnings) {
     lu::assets::NifNode placement{};
-    placement.rotation={rotation[0],rotation[1],rotation[2],rotation[3]};
-    placement.scale=1;
+    placement.rotation=assembly.rotation;
+    if(assembly.build_type==6) {
+        // Car stations present the exhaust to the icon camera. Turn the hood forward.
+        const auto [x,y,z,w]=placement.rotation;
+        placement.rotation={z,w,-x,-y};
+    }
     const auto pose=Pose{}.child(placement,false);
-    std::vector<Anchors> nodes(parts.size());
-    std::vector<Vec3> origins(parts.size());
     auto remaining=limits;
     Lod result;
-    for(std::size_t i=0;i<parts.size();++i) {
-        const auto& part=parts[i];
+    for(const auto& part:assembly.parts) {
         std::vector<std::string> notes;
-        auto meshes=read_lod(part.nif,notes,remaining,&nodes[i]);
-        remaining.max_input_bytes-=part.nif.size();
+        auto meshes=read_lod(part.nif,notes,remaining);
         for(const auto& note:notes)
             if(std::find(warnings.begin(),warnings.end(),note)==warnings.end()) warnings.push_back(note);
-        if(i) {
-            require(part.parent<i && !part.anchor.empty(),"invalid module attachment order");
-            const auto& parent=nodes[part.parent];
-            const auto loc=parent.find(part.anchor);
-            require(loc!=parent.end() || part.fallback.has_value(),"missing module attachment");
-            const auto anchor=loc!=parent.end()?loc->second:*part.fallback;
-            origins[i]=origins[part.parent]+anchor;
-            if(auto child=nodes[i].find(part.anchor);child!=nodes[i].end())
-                origins[i]=origins[i]-child->second;
-        }
         for(auto& mesh:meshes) {
             remaining.max_vertices-=mesh.vertices.size();
             remaining.max_triangles-=mesh.indices.size()/3;
             for(auto& v:mesh.vertices) {
-                v.position=pose.rotate(v.position+origins[i]);
+                v.position=pose.rotate(v.position+part.offset);
                 v.normal=pose.rotate(v.normal);
                 for(float x:v.position) require(std::isfinite(x),"invalid module transform");
             }

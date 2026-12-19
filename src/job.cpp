@@ -1,5 +1,6 @@
 #include "cop2/job.h"
 #include "cop2/image_io.h"
+#include "netdevil/modular/modular.h"
 #include "exterior.h"
 #include "lego/ldraw/ldraw.h"
 #ifdef COP2_GPU
@@ -79,9 +80,9 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
 #ifndef COP2_COLLISION
     if(o.include_collision) throw std::invalid_argument("collision support requires LU_BRICK_COLLISION");
 #endif
-    if(!o.modules.empty() && o.operation!=Operation::Render)
+    if(!o.assembly_part_lots.empty() && o.operation!=Operation::Render)
         throw std::invalid_argument("modules require render");
-    if((input.empty() && o.modules.empty())||input.size()>o.limits.max_input_bytes)
+    if((input.empty() && o.assembly_part_lots.empty())||input.size()>o.limits.max_input_bytes)
         throw std::runtime_error("input empty or exceeds configured byte limit");
     Result result;
     auto check=[&] {
@@ -98,6 +99,7 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
 #ifdef COP2_TRACING
     auto image=[&](const Lod& lod) {
         stage("image",[&] {
+            result.image_preset=o.preset;
             auto rgba=render(lod,o.settings,o.preset,o.resolution,o.samples,o.framing,
                              o.camera?&*o.camera:nullptr);
             result.rgba_crc=crc32_z(0,rgba.data(),rgba.size());
@@ -106,8 +108,15 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     };
     if(o.operation==Operation::Render) {
         Lod lod;
-        if(o.modules.empty()) stage("readNif",[&]{ lod=read_nif_lod(input,result.warnings); });
-        else stage("assemble",[&]{ lod=assemble_modules(o.modules,o.module_rotation,o.limits,result.warnings); });
+        if(o.assembly_part_lots.empty()) stage("readNif",[&]{ lod=read_nif_lod(input,result.warnings); });
+        else stage("assemble",[&] {
+            if(o.client.empty()) throw std::invalid_argument("modules require client");
+            auto assembly=lu::modular::assemble(o.client,o.assembly_part_lots,o.limits.max_input_bytes);
+            result.module_assets.push_back(assembly.database);
+            for(const auto& part:assembly.parts) result.module_assets.push_back(part.asset);
+            o.preset=assembly.build_type==3?"Rocket":"Car";
+            lod=module_geometry(assembly,o.limits,result.warnings);
+        });
         image(lod);
         return result;
     }

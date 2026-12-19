@@ -99,7 +99,11 @@ Options parse_options(int argc, char** argv) {
     Options o;
     if (argc < 3) throw std::invalid_argument("expected a command and source file");
     o.command = argv[1];
-    o.source = fs::u8path(argv[2]);
+    const bool modular=o.command=="render" && std::string_view(argv[2])=="--modules";
+    if(modular) {
+        if(argc<4 || !argv[3][0]) throw std::invalid_argument("missing assemblyPartLOTs");
+        o.assembly_part_lots=argv[3];
+    } else o.source = fs::u8path(argv[2]);
     if (o.command != "build" && o.command != "inspect" && o.command != "render" && o.command != "convert")
         throw std::invalid_argument("unknown command: " + o.command);
     auto extension=o.source.extension().string();
@@ -107,7 +111,7 @@ Options parse_options(int argc, char** argv) {
     o.ldraw=extension==".ldr" || extension==".mpd" || extension==".dat";
     std::set<std::string> seen;
     fs::path client, directory;
-    for (int i = 3; i < argc; ++i) {
+    for (int i = modular?4:3; i < argc; ++i) {
         const std::string key(argv[i]);
         if (!seen.insert(key).second) throw std::invalid_argument("duplicate option: " + key);
         if (key == "--replace") { o.replace = true; continue; }
@@ -137,6 +141,11 @@ Options parse_options(int argc, char** argv) {
     }
     if (!o.config.empty()) read_config(o);
     if (!client.empty()) o.client = client;
+    if(modular) {
+        if(o.client.empty() || o.output.empty() || seen.contains("--preset"))
+            throw std::invalid_argument("render --modules needs --client and --output and selects its own preset");
+        o.source=o.output;
+    }
     if(directory.empty()) directory=o.source.parent_path();
     auto derive=[&](fs::path& dest,const char* suffix) {
         if(dest.empty()) {
