@@ -12,12 +12,18 @@ void read_config(Options& o) {
     const auto table = toml::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
     for (auto&& [key, node] : table) {
         const std::string name(key.str());
-        if (name == "threads" || name == "paths" || name == "bounces") {
+        if (name == "ao_samples" || name == "threads" || name == "paths" || name == "bounces") {
             auto value = node.value_exact<std::int64_t>();
             if (!value || *value < 0 || *value > UINT32_MAX) throw std::invalid_argument("invalid " + name);
-            auto& dest = name=="threads" ? o.settings.threads :
+            auto& dest = name=="ao_samples" ? o.light.samples : name=="threads" ? o.settings.threads :
                          name=="paths" ? o.visibility.paths : o.visibility.bounces;
             dest = static_cast<unsigned>(*value);
+        } else if (name == "ao_distance" && node.is_number()) {
+            o.light.distance = static_cast<float>(*node.value<double>());
+        } else if (name == "glow_strength" && node.is_number()) {
+            o.light.strength = static_cast<float>(*node.value<double>());
+        } else if (name == "smooth" && node.is_boolean()) {
+            o.light.smooth = node.as_boolean()->get();
         } else if (name == "density" && node.is_number()) {
             o.visibility.density = static_cast<float>(*node.value<double>());
         } else if (name == "ground" && node.is_number()) {
@@ -76,6 +82,9 @@ Options parse_options(int argc, char** argv) {
         const std::string key(argv[i]);
         if (!seen.insert(key).second) throw std::invalid_argument("duplicate option: " + key);
         if (key == "--replace") { o.replace = true; continue; }
+        if (key == "--optimize") { o.optimize=o.hsr=o.lighting=o.materials=true; continue; }
+        if (key == "--bake") { o.lighting=true; continue; }
+        if (key == "--super-emissive") { o.lighting=o.light.super_emissive=true; continue; }
         if (key == "--hsr") { o.hsr = true; continue; }
         if (key == "--materials") { o.materials = true; continue; }
         if (++i >= argc || std::string_view(argv[i]).starts_with("--"))
@@ -93,9 +102,9 @@ Options parse_options(int argc, char** argv) {
     if (!client.empty()) o.client = client;
     if (!o.mask.empty() && !o.hsr) throw std::invalid_argument("--mask requires HSR");
 #ifndef COP2_TRACING
-    if (o.hsr) throw std::invalid_argument("HSR requires COP2_TRACING");
+    if (o.hsr || o.lighting) throw std::invalid_argument("optimization requires COP2_TRACING");
 #endif
-    if ((o.materials || o.hsr) && o.command != "build") throw std::invalid_argument("processing requires build");
+    if ((o.materials || o.hsr || o.lighting) && o.command != "build") throw std::invalid_argument("processing requires build");
     if (o.command == "inspect" && !o.output.empty())
         throw std::invalid_argument("inspect uses --report, not --output");
     if (o.command == "build" && (o.client.empty() || o.output.empty()))

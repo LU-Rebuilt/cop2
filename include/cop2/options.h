@@ -1,6 +1,7 @@
 #pragma once
 #include "lu/brick/model.h"
 #include "cop2/visibility.h"
+#include "cop2/lighting.h"
 #include <filesystem>
 #include <string>
 
@@ -12,7 +13,8 @@ struct Options {
     std::array<float,4> ranges{0,50,100,10000};
     bool replace{};
     Settings settings;
-    bool materials{}, hsr{};
+    bool materials{}, hsr{}, lighting{}, optimize{};
+    Lighting light;
     std::filesystem::path mask;
     Visibility visibility;
 };

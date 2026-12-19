@@ -89,6 +89,16 @@ void run(const cop2::Options& o) {
                     auto text=masks.dump();
                     outputs.stage(o.mask,{reinterpret_cast<const std::uint8_t*>(text.data()),text.size()});
                 }
+            }
+            if(o.lighting) {
+                for(auto& lod:model.lods) {
+                    auto b=cop2::bake(lod,o.settings,o.light);
+                    result["bake"].push_back({{"vertices",b.vertices},{"rays",b.rays},
+                        {"receivers",b.receivers},{"setupMs",b.setup_ms},{"traceMs",b.trace_ms}});
+                    if(o.optimize) cop2::optimize_layout(lod);
+                }
+            }
+            if(o.hsr || o.lighting) {
                 result["processed"]=geometry(model);
             }
 #endif
@@ -113,6 +123,7 @@ int main(int argc, char** argv) {
                      "cop2 build MODEL.lxf[ml] --client DIR --output MODEL.nif\n"
                      "Options: --config FILE.toml --report FILE.json --replace --materials\n"
 #ifdef COP2_TRACING
+                     "Processing: --optimize or individual --materials --hsr --bake [--super-emissive]\n"
                      "Visibility: --hsr [--mask FILE.json]\n"
 #endif
 #ifdef COP2_COLLISION

@@ -16,6 +16,10 @@ install(FILES "${tomlplusplus_SOURCE_DIR}/LICENSE" DESTINATION share/cop2/tomlpl
 
 option(COP2_TRACING "Enable CPU tracing" ON)
 if(COP2_TRACING)
+    FetchContent_Declare(meshoptimizer
+        URL https://codeload.github.com/zeux/meshoptimizer/tar.gz/6daea4695c48338363b08022d2fb15deaef6ac09
+        URL_HASH SHA256=2B82CD0A414CFE239CE59BFD1A5EC5769030AE736BE8098F3A58C2B5BA6644AD)
+    FetchContent_MakeAvailable(meshoptimizer)
     set(EMBREE_STATIC_LIB ON CACHE BOOL "")
     set(EMBREE_TASKING_SYSTEM INTERNAL CACHE STRING "")
     set(EMBREE_MAX_ISA SSE2 CACHE STRING "")
