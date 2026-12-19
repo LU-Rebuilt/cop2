@@ -96,6 +96,15 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
             lod=module_geometry(assembly,o.limits,result.warnings);
         });
         image(lod);
+        if(o.include_assembly) {
+            if(o.assembly_part_lots.empty()) throw std::invalid_argument("assembly requires module LOTs");
+            stage("assemblyPreview",[&]{
+                // The pose editor needs the exact display mesh at every viewing distance.
+                Model preview;
+                preview.lods.fill(lod);
+                result.nif=write_nif(preview);
+            });
+        }
         return result;
     }
 #endif

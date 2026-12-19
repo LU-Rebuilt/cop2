@@ -162,6 +162,7 @@ Options parse_options(int argc, char** argv) {
         else if (key == "--output-dir") directory = path;
         else if (key == "--report") o.report = path;
         else if (key == "--output") o.output = path;
+        else if (key == "--assembly") o.assembly = path;
         else if (key == "--preview") o.preview = path;
         else if (key == "--icon") o.icon = path;
         else if (key == "--comparison") o.comparison = path;
@@ -211,13 +212,18 @@ Options parse_options(int argc, char** argv) {
         throw std::invalid_argument("inspect uses --report, not --output");
     if (o.command == "build" && o.client.empty())
         throw std::invalid_argument("build requires --client");
+    if (!o.assembly.empty()) {
+        if(!modular || o.assembly.extension()!=".nif")
+            throw std::invalid_argument("--assembly requires --modules and a .nif path");
+        o.include_assembly=true;
+    }
     if (!o.preview.empty()) {
         if(o.icon.empty() || o.preview.extension()!=".png")
             throw std::invalid_argument("--preview requires an icon and a .png path");
         o.include_preview=true;
     }
     std::set<fs::path> planned;
-    for (const auto& p : {o.report, o.output, o.mask, o.preview,
+    for (const auto& p : {o.report, o.output, o.mask, o.assembly, o.preview,
                           o.command=="render"?fs::path{}:o.icon, o.comparison}) {
         if(p.empty()) continue;
         auto name=fs::weakly_canonical(fs::absolute(p)).native();

@@ -26,7 +26,7 @@ struct Request {
     bool materials{}, hsr{}, lighting{}, optimize{};
     Lighting light;
     Visibility visibility;
-    bool include_preview{}, automatic_ground{}, include_mask{}, include_comparison{};
+    bool include_assembly{}, include_preview{}, automatic_ground{}, include_mask{}, include_comparison{};
     Image image{};
     std::string preset{"BrickBuild"};
     std::uint64_t max_rays{};

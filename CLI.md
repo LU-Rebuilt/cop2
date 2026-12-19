@@ -13,6 +13,9 @@ directory. Override any individual destination with `--output PATH` for the main
 a path after its flag, such as `--icon ./images/Dragon.png`. Explicit relative paths resolve
 from the working directory. Standalone `render` defaults to a sibling PNG.
 
+For the pose editor, `render --modules` accepts `--assembly preview.nif` to save the
+assembled display mesh in icon space. All three preview LODs use that same mesh.
+
 Use `--preview preview.png` with an icon or render to encode the same pixels as PNG
 for a dashboard. Both files participate in the output transaction.
 
