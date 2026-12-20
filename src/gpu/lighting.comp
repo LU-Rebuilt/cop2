@@ -6,12 +6,10 @@ void main() {
     uint i=gl_GlobalInvocationID.x;
     if(i>=params.count) return;
     Job j=job[i];
-    vec3 n=j.b.xyz;
+    vec3 n=j.b.xyz, p=offsetPoint(j.a.xyz,n);
     uint64_t key=packUint2x32(j.data.xy);
     vec4 value=vec4(0);
-    // Each job covers one incident face. The host combines all ranges per vertex.
-    for(uint k=0;k<j.data.z;++k) {
-        vec3 p=offsetPoint(j.a.xyz+j.c.xyz*((float(k)+.5)/float(j.data.z)),n);
+    for(uint k=0;k<params.paths;++k) {
         float dist;
         uvec3 ids;
         vec2 uv;
@@ -20,5 +18,7 @@ void main() {
             value.yzw+=vertex[ids.x].glow.xyz*(1.-uv.x-uv.y)+
                        vertex[ids.y].glow.xyz*uv.x+vertex[ids.z].glow.xyz*uv.y;
     }
+    value.x/=float(params.paths);
+    value.yzw*=params.strength/float(params.paths);
     result[i]=floatBitsToUint(value);
 }

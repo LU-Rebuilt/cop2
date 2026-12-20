@@ -85,13 +85,10 @@ int main() try {
     Scene cpu(scene,s,Scene::Mode::Lighting);
     for(unsigned i=0;i<2;++i) for(unsigned j=0;j<3;++j) {
         auto& vertex=scene[i].vertices[j];
-        const auto& vertices=scene[i].vertices;
-        auto center=(vertices[0].position+vertices[1].position+vertices[2].position)*(1.f/3);
-        auto span=unit(center-vertex.position)*.16f;
+        auto origin=offset(vertex.position,vertex.normal);
         auto key=mix64(mix64(s.seed+i)+j);
         Sample expected;
         for(unsigned k=0;k<l.samples;++k) {
-            auto origin=offset(vertex.position+span*((k+.5f)/l.samples),vertex.normal);
             auto hit=cpu.trace(origin,diffuse(vertex.normal,key+k),l.distance);
             if(!hit) ++expected.visibility;
             else expected.received=expected.received+hit.interpolate([](auto& v){return v.glow;});
@@ -100,7 +97,7 @@ int main() try {
         require(length(samples[i][j].received-expected.received*(l.strength/l.samples))<1.e-4f,"received glow");
     }
     require(session.timings().dispatch_ms>0 && session.timings().accel_ms>0,"timings");
-    // Unequal incident areas and an odd budget exercise partial jobs and accumulation.
+    // Shared vertices still get one full budget each, even with an odd sample count.
     receiver.vertices.push_back({{0,0,-2},{0,1,0}});
     receiver.indices.insert(receiver.indices.end(),{0,1,3});
     for(auto& mesh:scene) for(auto& vertex:mesh.vertices) vertex.color={.5f,.5f,.5f,1};
@@ -109,14 +106,14 @@ int main() try {
     auto copy=scene;
     bake(copy,s,l);
     s.remaining_rays=std::make_shared<std::atomic<std::uint64_t>>(7*l.samples);
-    auto split=session.lighting(scene,s,l);
-    require(s.remaining_rays->load()==0,"split job ray budget");
+    auto baked=session.lighting(scene,s,l);
+    require(s.remaining_rays->load()==0,"vertex ray budget");
     auto gpu_lod=scene;
-    compose(gpu_lod,split,l,s);
+    compose(gpu_lod,baked,l,s);
     for(std::size_t i=0;i<receiver.vertices.size();++i)
         for(int channel=0;channel<4;++channel)
             require(std::abs(copy[0].vertices[i].color[channel]-gpu_lod[0].vertices[i].color[channel])<1.e-4f,
-                    "split AO and glow CPU/GPU mismatch");
+                    "vertex AO and glow CPU/GPU mismatch");
     s.remaining_rays.reset();
     s.gpu_memory_bytes=1;
     fails([&]{ session.lighting(scene,s,l); },"memory budget");

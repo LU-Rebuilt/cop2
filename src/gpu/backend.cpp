@@ -250,7 +250,7 @@ Samples Session::lighting(const Lod& lod,const Settings& s,const Lighting& l) {
     U32 capacity=0;
     for(std::size_t i=0;i<lod.size();++i) if(lod[i].surface!=Surface::Transparent) {
         auto n=lod[i].vertices.size();
-        capacity+=static_cast<U32>(std::min<std::size_t>(batch_size-capacity,std::max(n,lod[i].indices.size())));
+        capacity+=static_cast<U32>(std::min<std::size_t>(batch_size-capacity,n));
         out[i].resize(n);
     }
     capacity=std::min(capacity,batch_work/l.samples);
@@ -262,42 +262,29 @@ Samples Session::lighting(const Lod& lod,const Settings& s,const Lighting& l) {
     auto flush=[&] {
         if(jobs.empty()) return;
         p.count=static_cast<U32>(jobs.size());
-        U64 rays=0;
-        for(const auto& job:jobs) rays+=job.points;
-        consume(s,rays);
+        consume(s,U64(p.count)*l.samples);
         pass.upload(jobs);
         pass.run(p,false);
         auto before=Clock::now();
         auto results=static_cast<const Result*>(pass.buffers.results.data);
-        for(U32 j=0;j<p.count;++j) {
-            const auto part=std::bit_cast<Sample>(results[j]);
-            auto& value=*destination[j];
-            value.visibility+=part.visibility;
-            value.received=value.received+part.received;
-        }
+        for(U32 j=0;j<p.count;++j) *destination[j]=std::bit_cast<Sample>(results[j]);
         pass.time.readback_ms+=ms(before);
         jobs.clear();
         destination.clear();
     };
     for(std::size_t i=0;i<lod.size();++i) {
-        if(out[i].empty()) continue;
-        for(const auto& site:light_sites(lod[i],l.samples,s)) {
+        for(std::size_t j=0;j<out[i].size();++j) {
             check_cancel(s);
-            const auto j=site.vertex;
             auto& v=lod[i].vertices[j];
             finite(v.position);
             auto n=unit(v.normal);
             if(!(length(n)>0)) throw std::runtime_error("zero length normal in lighting bake");
-            jobs.push_back({{site.point},{n},{site.span},mix64(mix64(s.seed+i)+j)+site.first,site.count});
+            jobs.push_back({{v.position},{n},{},mix64(mix64(s.seed+i)+j)});
             destination.push_back(&out[i][j]);
             if(jobs.size()==capacity) flush();
         }
     }
     flush();
-    for(auto& row:out) for(auto& value:row) {
-        value.visibility/=l.samples;
-        value.received=value.received*(l.strength/l.samples);
-    }
     impl->times=pass.finish();
     return out;
 }
