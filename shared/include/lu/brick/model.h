@@ -64,5 +64,6 @@ struct NifResult {
 };
 NifResult write_nif(const Model& model);
 void validate(const Model& model);
+std::vector<std::uint8_t> read_brick_database(const std::filesystem::path& client, const Limits& limits = {});
 std::map<int, Color> read_palette(const std::filesystem::path& client, const Limits& limits = {});
 } // namespace lu::brick

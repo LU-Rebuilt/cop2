@@ -20,8 +20,15 @@ models. Rockets and cars use the client's modular build metadata.
 
 > just follow our rigid skinning standard with each limb rigidly skinned to the upper leg bone.
 
-The two opposing 2540 bars define orientation. Four outer attachments identify
-the limbs. Follow joints from each attachment and assign complete branches to
+> Any pet-identification and creation that happens after that is the same process whether it's a from-scratch pet or you started from an existing pet.
+
+Brick mode destroys the original pet. Identify a new pet from the saved build
+alone. The two opposing 2540 bars define orientation. Four outer attachments
+identify the limbs. When the saved joints omit limb attachments, reconstruct
+the branches from the client's clip, bar and stud definitions. Reject ambiguous
+attachments, branches connected to each other and loose parts.
+
+Follow connections from each attachment and assign complete branches to
 the shoulders and hips. Use root for the body, neck for the head and tail for
 the tail. Preserve the full skeleton even when a bone has no vertices.
 HSR runs independently on each moving group. Pet icons use the aligned bind pose.

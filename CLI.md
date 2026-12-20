@@ -60,8 +60,10 @@ cop2 render pq_pony.nif --type automatic --output preview.png
 ```
 
 The client must contain the unpacked 1.10.64 goat NIF and KFM and the cat animation header. The build uses
-the existing rig and clips. The input needs a rigid system with a stacked,
-opposed 2540 pair and four distinct limb joints. Head and tail are optional.
+the existing rig and clips. The input needs a stacked, opposed 2540 pair
+and four distinct limb attachments. Head and tail are optional. If brick
+mode has dropped limb joints, COP2 reads the connector definitions from
+the client's `res/brickdb.zip`. Supply `--client` when inspecting these saves.
 With `--type automatic`, COP2 checks the whole LOD0 mesh in the rig's bind
 pose before optimization. X, Y and Z may span up to 12, 10 and 15 studs.
 The lowest vertex of each limb must lie within 0.2 studs of the ground.

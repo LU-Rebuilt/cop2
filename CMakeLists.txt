@@ -5,7 +5,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(ZLIB_USE_STATIC_LIBS ON)
 add_subdirectory(shared)
 include(cmake/Dependencies.cmake)
-add_library(cop2_core STATIC src/pet.cpp src/job.cpp src/inspect.cpp src/materials.cpp)
+add_library(cop2_core STATIC src/pet.cpp src/pet_connections.cpp src/job.cpp src/inspect.cpp src/materials.cpp)
 add_library(cop2::core ALIAS cop2_core)
 target_link_libraries(cop2_core PUBLIC lu::brick PRIVATE cop2_headers)
 target_include_directories(cop2_core PUBLIC include)
@@ -45,6 +45,9 @@ if(BUILD_TESTING)
     target_include_directories(job_test PRIVATE shared/tests)
     target_link_libraries(job_test PRIVATE cop2::core)
     add_test(NAME job COMMAND job_test)
+    add_test(NAME pet_connections COMMAND "${CMAKE_COMMAND}"
+        "-DAPI=$<TARGET_FILE:job_test>" "-DCLI=$<TARGET_FILE:cop2>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/pet_connections.cmake")
     if(COP2_TRACING)
         add_test(NAME cli_parity COMMAND "${CMAKE_COMMAND}"
             "-DAPI=$<TARGET_FILE:job_test>" "-DCLI=$<TARGET_FILE:cop2>"

@@ -12,7 +12,6 @@ namespace cop2 {
 using namespace lu::brick;
 namespace {
 using Bytes=std::vector<uint8_t>;
-using lu::assets::LxfmlBone;
 using lu::assets::LxfmlRigid;
 using lu::assets::lxfml_parse;
 Vec3 local(const float* t,Vec3 v,bool point=true) {
@@ -26,8 +25,9 @@ bool near(Vec3 v,Vec3 goal) {
     for(int i=0;i<3;++i) d+=std::pow(v[i]-goal[i],2.f);
     return d<.02f*.02f;
 }
+}
 // Indices in the client rig palette. Left is +X in the upper bar frame.
-int socket(Vec3 p) {
+int pet_socket(Vec3 p) {
     auto [x,y,z]=p;
     bool front=z>0;
     if(std::hypot(y-(front?.248f:-.072f),z-(front?.8f:-.8f))>.002f) return 0;
@@ -36,55 +36,62 @@ int socket(Vec3 p) {
     if(x>=.848f && x<=1.202f) return front?2:7;
     return 0;
 }
-}
-std::optional<Pet> recognize_pet(std::span<const uint8_t> xml,std::string& reason) {
+std::optional<Pet> recognize_pet(std::span<const uint8_t> xml,std::string& reason,const Request& request) {
     auto reject=[&](std::string why)->std::optional<Pet> {
         reason=std::move(why);
         return std::nullopt;
     };
     auto file=lxfml_parse(xml);
-    if(file.rigid_systems.empty()) return reject("no rigid systems");
+    std::vector<const lu::assets::LxfmlPart*> bars;
+    for(auto& b:file.bricks) for(auto& p:b.parts)
+        if(p.design_id==2540 && p.bones.size()==1 && p.bones.front().has_transformation)
+            bars.push_back(&p);
+    if(bars.size()>256) return reject("too many bars");
+    Pet pet;
+    const lu::assets::LxfmlPart *upper=nullptr,*lower=nullptr;
+    for(auto u:bars) for(auto l:bars) {
+        auto t=u->bones.front().transform, s=l->bones.front().transform;
+        if(!near(local(t,{s[9],s[10],s[11]}),{.8f,-.32f,0}) ||
+           !near(local(t,{s[0],s[1],s[2]},false),{-1,0,0}) ||
+           !near(local(t,{s[3],s[4],s[5]},false),{0,1,0}) ||
+           !near(local(t,{s[6],s[7],s[8]},false),{0,0,-1})) continue;
+        if(upper) return reject("multiple chassis");
+        upper=u;
+        lower=l;
+        std::copy_n(t,12,pet.frame.begin());
+    }
+    if(!upper) return reject("no opposed 2540 chassis");
+
+    // Brick mode can collapse any number of branches into the torso. In that
+    // case rebuild the entire graph, never combining it with partial joints.
+    auto infer=[&]()->std::optional<Pet> {
+        if(request.client.empty()) return reject("incomplete joints, supply a client to infer attachments");
+        auto db=read_brick_database(request.client,request.limits);
+        pet.bone.clear();
+        if(!connect_pet(pet,file,upper->ref_id,lower->ref_id,db,request.limits,reason)) return {};
+        return pet;
+    };
     std::map<int,int> owner;
     std::map<int,const LxfmlRigid*> groups;
     for(auto& system:file.rigid_systems) for(auto& r:system.rigids) {
         if(!groups.emplace(r.ref_id,&r).second) return reject("duplicate rigid group ID");
         for(int b:r.bone_refs) if(!owner.emplace(b,r.ref_id).second) return reject("bone belongs to multiple rigid groups");
     }
-    std::map<int,std::vector<const LxfmlBone*>> bars;
-    for(auto& b:file.bricks) for(auto& p:b.parts) if(p.design_id==2540 && p.bones.size()==1) {
-        auto& bone=p.bones.front();
-        if(bone.has_transformation && owner.contains(bone.ref_id))
-            bars[owner.at(bone.ref_id)].push_back(&bone);
-    }
-    Pet pet;
-    std::optional<int> torso;
-    for(auto& [id,set]:bars) {
-        // Bound the pair search on unrelated large builds.
-        if(set.size()>256) return reject("too many bars in one group");
-        for(auto u:set) for(auto l:set) {
-            auto t=u->transform, s=l->transform;
-            if(!near(local(t,{s[9],s[10],s[11]}),{.8f,-.32f,0}) ||
-               !near(local(t,{s[0],s[1],s[2]},false),{-1,0,0}) ||
-               !near(local(t,{s[3],s[4],s[5]},false),{0,1,0}) ||
-               !near(local(t,{s[6],s[7],s[8]},false),{0,0,-1})) continue;
-            if(torso) return reject("multiple chassis");
-            torso=id;
-            std::copy_n(t,12,pet.frame.begin());
-        }
-    }
-    if(!torso) return reject("no opposed 2540 chassis in a single rigid group");
-    const auto& body=*groups.at(*torso);
+    auto a0=owner.find(upper->bones.front().ref_id),b0=owner.find(lower->bones.front().ref_id);
+    if(a0==owner.end() || b0==owner.end() || a0->second!=b0->second) return infer();
+    const int torso=a0->second;
+    const auto& body=*groups.at(torso);
     if(!body.has_transformation) return reject("missing chassis transform");
     std::map<int,std::vector<int>> links;
-    std::map<int,int> role{{*torso,0}};
+    std::map<int,int> role{{torso,0}};
     std::set<int> occupied;
     for(auto& system:file.rigid_systems) for(auto& j:system.joints) {
         if(j.rigid_refs.size()!=2) return reject("joint needs two rigid references");
         auto a=&j.rigid_refs[0],b=&j.rigid_refs[1];
-        if(b->rigid_ref==*torso) std::swap(a,b);
+        if(b->rigid_ref==torso) std::swap(a,b);
         int i=a->rigid_ref,k=b->rigid_ref;
         if(!groups.contains(i)||!groups.contains(k)) return reject("unknown rigid group");
-        if(i!=*torso) {
+        if(i!=torso) {
             links[i].push_back(k);
             links[k].push_back(i);
             continue;
@@ -93,11 +100,11 @@ std::optional<Pet> recognize_pet(std::span<const uint8_t> xml,std::string& reaso
         const auto t=body.transformation;
         Vec3 anchor=a->has_vec3_form?Vec3{a->t[0],a->t[1],a->t[2]}:Vec3{a->tx,a->ty,a->tz};
         for(int n=0;n<3;++n) p[n]=t[n+9]+t[n]*anchor[0]+t[n+3]*anchor[1]+t[n+6]*anchor[2];
-        int slot=socket(local(pet.frame.data(),p));
+        int slot=pet_socket(local(pet.frame.data(),p));
         if(slot && !occupied.insert(slot).second) return reject("duplicate attachment socket");
         if(!role.emplace(k,slot).second && role.at(k)!=slot) return reject("conflicting attachment roles");
     }
-    for(int limb:{2,4,7,9}) if(!occupied.contains(limb)) return reject("missing limb socket");
+    for(int limb:{2,4,7,9}) if(!occupied.contains(limb)) return infer();
     std::vector<std::pair<int,int>> todo(role.begin(),role.end());
     while(!todo.empty()) {
         auto [id,r]=todo.back(); todo.pop_back();

@@ -157,7 +157,7 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     });
     std::optional<Pet> pet;
     if(o.type==ModelType::Automatic || o.type==ModelType::QuadrupedPet) {
-        pet=recognize_pet(xml,result.pet_rejection);
+        pet=recognize_pet(xml,result.pet_rejection,o);
         if(!pet && o.type==ModelType::QuadrupedPet)
             throw std::invalid_argument(result.pet_rejection);
         if(pet && o.client.empty()) {

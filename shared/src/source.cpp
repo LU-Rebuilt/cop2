@@ -398,6 +398,10 @@ static fs::path resource_root(const fs::path& client) {
     return lower(base.filename().string())=="res" ? base : find(base,"res");
 }
 
+Buffer read_brick_database(const fs::path& client, const Limits& limits) {
+    return load(find(resource_root(client),"brickdb.zip"),limits);
+}
+
 std::map<int, Color> read_palette(const fs::path& client, const Limits& limits) {
     std::map<int, Color> result;
     Palette data;
