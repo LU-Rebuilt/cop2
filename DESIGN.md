@@ -26,6 +26,15 @@ the shoulders and hips. Use root for the body, neck for the head and tail for
 the tail. Preserve the full skeleton even when a bone has no vertices.
 HSR runs independently on each moving group. Pet icons use the aligned bind pose.
 
+On December 20, 2026, the user specified “Our max dimensions should definitely encompass all vanilla pets.”
+and “the bottoms of the feet must be within a certain distance from the standard torso chassis.”
+
+Automatic classification uses the unoptimized LOD0 mesh in the stock bind pose.
+Allow 12 × 10 × 15 studs (XYZ) and ±0.2 studs from ground for each limb's
+lowest vertex. One stud is 0.8 model units. These limits include the Skeleton
+Dragon's wings and the Special Pet's length. Failed matches keep the original
+brick build. Explicit pet exports for content authors bypass these measurements.
+
 COP2 reads the installed 1.10.64 template pair and checks file lengths and CRCs
 before applying the layout-specific writer. No game files ship with the tool.
 The [CLI guide](CLI.md#quadruped-pets) describes the supported input and installation paths.

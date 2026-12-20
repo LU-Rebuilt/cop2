@@ -30,15 +30,17 @@ int main(int argc,char** argv) try {
     catch(const std::invalid_argument&) { rejected=true; }
     require(rejected,"explicit pet requires a chassis");
     // Minimal four-way chassis, without head and tail. No game resources required.
-    auto chassis=[](int legs,bool loose=false) {
+    auto chassis=[](int legs,bool loose=false,float footY=-1.12f,float reach=0) {
         std::string bricks,groups,joints;
         const char* anchors[]={"1,.248,.8","-.2,.248,.8","1,-.072,-.8","-.2,-.072,-.8"};
         for(int i=0;i<2+legs+int(loose);++i) {
             auto id=std::to_string(i);
             std::string design=i<2?"2540":"2555";
             std::string transform=i==1?"-1,0,0,0,1,0,0,0,-1,.8,-.32,0":"1,0,0,0,1,0,0,0,1,0,0,0";
+            if(i>=2) transform="1,0,0,0,1,0,0,0,1,"+std::to_string(i==2?reach:0)+","+
+                std::to_string(i==2?footY:-1.12f)+",0";
             bricks+="<Brick refID='"+id+"' designID='"+design+"'><Part refID='"+id+"' designID='"+design+
-                "' materials='1'><Bone refID='"+id+"' transformation='"+transform+"'/></Part></Brick>";
+                "' materials='330'><Bone refID='"+id+"' transformation='"+transform+"'/></Part></Brick>";
             if(i<2) continue;
             groups+="<Rigid refID='"+id+"' transformation='"+transform+"' boneRefs='"+id+"'/>";
             if(i<2+legs) joints+="<Joint type='hinge'><RigidRef rigidRef='0' a='1,0,0' t='"+
@@ -55,9 +57,41 @@ int main(int argc,char** argv) try {
     try { cop2::run_job(detect,chassis(3)); }
     catch(const std::invalid_argument&) { rejected=true; }
     require(rejected,"missing leg");
-    rejects([&]{cop2::run_job(detect,chassis(4,true));},"unconnected pet part");
+    rejected=false;
+    try { cop2::run_job(detect,chassis(4,true)); }
+    catch(const std::invalid_argument&) { rejected=true; }
+    require(rejected,"disconnected pet");
     detect.type=cop2::ModelType::Automatic;
     require(cop2::run_job(detect,chassis(3)).model_type=="brick-build","three legs must stay static");
+    require(cop2::run_job(detect,chassis(4,true)).model_type=="brick-build","loose parts fall back");
+    for(int i=0;i<3;++i) for(auto name:{"2540.g","2555.g"})
+        save(dir/"res/BrickPrimitives"/("LOD"+std::to_string(i))/name,triangle());
+    detect.client=dir;
+    auto valid=cop2::run_job(detect,chassis(4));
+    require(valid.model_type=="quadruped-pet" && valid.pet_measurements,"four grounded feet");
+    for(auto input:{chassis(4,false,-1.4f),chassis(4,false,-.7f),chassis(4,false,-1.12f,11)}) {
+        auto check=detect;
+        check.operation=cop2::Operation::Build;
+        auto ordinary=cop2::run_job(check,input);
+        require(ordinary.model_type=="brick-build" && ordinary.image_preset=="BrickBuild" &&
+                !ordinary.pet_rejection.empty() && ordinary.kfm.empty() && ordinary.animation_header.empty() &&
+                ordinary.nif.bytes==cop2::run_job(q,input).nif.bytes,"reject without transforming the model");
+        check.operation=cop2::Operation::Inspect;
+        check.type=cop2::ModelType::QuadrupedPet;
+        require(cop2::run_job(check,input).model_type=="quadruped-pet","explicit authoring override");
+    }
+    cop2::PetMeasurements limit{{12,10,15},{-.2f,.2f,0,0}};
+    require(limit.rejection().empty(),"inclusive pet limits");
+    for(int axis=0;axis<3;++axis) {
+        auto large=limit;
+        large.size_studs[axis]+=.001f;
+        require(!large.rejection().empty(),"oversized pet");
+    }
+    for(int leg=0;leg<4;++leg) for(float y:{-.201f,.201f}) {
+        auto bad=limit;
+        bad.foot_y_studs[leg]=y;
+        require(!bad.rejection().empty(),"check every foot independently");
+    }
     auto decal=raw;
     decal.replace(decal.find("decoration="),14,"decoration=\"25,0\"");
     auto printed=zip("IMAGE100.LXFML",decal);

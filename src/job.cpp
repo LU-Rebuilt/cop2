@@ -157,10 +157,13 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     });
     std::optional<Pet> pet;
     if(o.type==ModelType::Automatic || o.type==ModelType::QuadrupedPet) {
-        pet=recognize_pet(xml);
-        if(pet) select(ModelType::QuadrupedPet);
-        else if(o.type==ModelType::QuadrupedPet)
-            throw std::invalid_argument("expected one 2540 chassis and four distinct limb joints in RigidSystems");
+        pet=recognize_pet(xml,result.pet_rejection);
+        if(!pet && o.type==ModelType::QuadrupedPet)
+            throw std::invalid_argument(result.pet_rejection);
+        if(pet && o.client.empty()) {
+            select(ModelType::QuadrupedPet);
+            result.warnings.emplace_back("Structural match only. Supply a client to measure pet dimensions and feet.");
+        }
     }
     if(o.operation==Operation::Convert) result.lxfml=xml;
     if(o.client.empty()) return result;
@@ -168,7 +171,16 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     if(o.settings.cancel.stop_possible()) o.limits.cancel=o.settings.cancel;
     stage("assemble",[&] {
         model=assemble(xml,o.client,o.limits,cache);
-        if(pet) pet->align(model);
+        if(pet && o.type==ModelType::Automatic) {
+            // Test in rig space before changing any vertices. Rejected builds keep their authored pose.
+            result.pet_measurements=pet->measure(model.lods.front());
+            result.pet_rejection=result.pet_measurements->rejection();
+            if(!result.pet_rejection.empty()) pet.reset();
+        }
+        if(pet) {
+            select(ModelType::QuadrupedPet);
+            pet->align(model);
+        }
         model.ranges=o.ranges;
         validate(model);
         result.resources=std::move(model.resources);

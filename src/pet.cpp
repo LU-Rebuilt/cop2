@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 #include <zlib.h>
 
@@ -36,14 +37,18 @@ int socket(Vec3 p) {
     return 0;
 }
 }
-std::optional<Pet> recognize_pet(std::span<const uint8_t> xml) {
+std::optional<Pet> recognize_pet(std::span<const uint8_t> xml,std::string& reason) {
+    auto reject=[&](std::string why)->std::optional<Pet> {
+        reason=std::move(why);
+        return std::nullopt;
+    };
     auto file=lxfml_parse(xml);
-    if(file.rigid_systems.empty()) return {};
+    if(file.rigid_systems.empty()) return reject("no rigid systems");
     std::map<int,int> owner;
     std::map<int,const LxfmlRigid*> groups;
     for(auto& system:file.rigid_systems) for(auto& r:system.rigids) {
-        if(!groups.emplace(r.ref_id,&r).second) return {};
-        for(int b:r.bone_refs) if(!owner.emplace(b,r.ref_id).second) return {};
+        if(!groups.emplace(r.ref_id,&r).second) return reject("duplicate rigid group ID");
+        for(int b:r.bone_refs) if(!owner.emplace(b,r.ref_id).second) return reject("bone belongs to multiple rigid groups");
     }
     std::map<int,std::vector<const LxfmlBone*>> bars;
     for(auto& b:file.bricks) for(auto& p:b.parts) if(p.design_id==2540 && p.bones.size()==1) {
@@ -55,30 +60,30 @@ std::optional<Pet> recognize_pet(std::span<const uint8_t> xml) {
     std::optional<int> torso;
     for(auto& [id,set]:bars) {
         // Bound the pair search on unrelated large builds.
-        if(set.size()>256) return {};
+        if(set.size()>256) return reject("too many bars in one group");
         for(auto u:set) for(auto l:set) {
             auto t=u->transform, s=l->transform;
             if(!near(local(t,{s[9],s[10],s[11]}),{.8f,-.32f,0}) ||
                !near(local(t,{s[0],s[1],s[2]},false),{-1,0,0}) ||
                !near(local(t,{s[3],s[4],s[5]},false),{0,1,0}) ||
                !near(local(t,{s[6],s[7],s[8]},false),{0,0,-1})) continue;
-            if(torso) return {};
+            if(torso) return reject("multiple chassis");
             torso=id;
             std::copy_n(t,12,pet.frame.begin());
         }
     }
-    if(!torso) return {};
+    if(!torso) return reject("no opposed 2540 chassis in a single rigid group");
     const auto& body=*groups.at(*torso);
-    if(!body.has_transformation) return {};
+    if(!body.has_transformation) return reject("missing chassis transform");
     std::map<int,std::vector<int>> links;
     std::map<int,int> role{{*torso,0}};
     std::set<int> occupied;
     for(auto& system:file.rigid_systems) for(auto& j:system.joints) {
-        if(j.rigid_refs.size()!=2) return {};
+        if(j.rigid_refs.size()!=2) return reject("joint needs two rigid references");
         auto a=&j.rigid_refs[0],b=&j.rigid_refs[1];
         if(b->rigid_ref==*torso) std::swap(a,b);
         int i=a->rigid_ref,k=b->rigid_ref;
-        if(!groups.contains(i)||!groups.contains(k)) return {};
+        if(!groups.contains(i)||!groups.contains(k)) return reject("unknown rigid group");
         if(i!=*torso) {
             links[i].push_back(k);
             links[k].push_back(i);
@@ -89,38 +94,76 @@ std::optional<Pet> recognize_pet(std::span<const uint8_t> xml) {
         Vec3 anchor=a->has_vec3_form?Vec3{a->t[0],a->t[1],a->t[2]}:Vec3{a->tx,a->ty,a->tz};
         for(int n=0;n<3;++n) p[n]=t[n+9]+t[n]*anchor[0]+t[n+3]*anchor[1]+t[n+6]*anchor[2];
         int slot=socket(local(pet.frame.data(),p));
-        if(slot && !occupied.insert(slot).second) return {};
-        if(!role.emplace(k,slot).second && role.at(k)!=slot) return {};
+        if(slot && !occupied.insert(slot).second) return reject("duplicate attachment socket");
+        if(!role.emplace(k,slot).second && role.at(k)!=slot) return reject("conflicting attachment roles");
     }
-    for(int limb:{2,4,7,9}) if(!occupied.contains(limb)) return {};
+    for(int limb:{2,4,7,9}) if(!occupied.contains(limb)) return reject("missing limb socket");
     std::vector<std::pair<int,int>> todo(role.begin(),role.end());
     while(!todo.empty()) {
         auto [id,r]=todo.back(); todo.pop_back();
         for(int k:links[id]) {
             if(role.emplace(k,r).second) todo.emplace_back(k,r);
-            else if(role.at(k)!=r) throw std::runtime_error("pet branches share a rigid group");
+            else if(role.at(k)!=r) return reject("pet branches share a rigid group");
         }
     }
     for(auto& b:file.bricks) for(auto& p:b.parts) {
         for(auto& bone:p.bones) {
             if(!owner.contains(bone.ref_id)||!role.contains(owner.at(bone.ref_id)))
-                throw std::runtime_error("unconnected pet part "+std::to_string(p.ref_id));
+                return reject("unconnected pet part "+std::to_string(p.ref_id));
             unsigned r=role.at(owner.at(bone.ref_id));
             if(!pet.bone.emplace(p.ref_id,r).second && pet.bone.at(p.ref_id)!=r)
-                throw std::runtime_error("pet part spans multiple limbs");
+                return reject("pet part spans multiple limbs");
         }
     }
     return pet;
 }
 
+// Stock bind frame derived from the cat's upper bar and neck pivot.
+Vec3 Pet::place(Vec3 p,bool point) const {
+    auto [x,y,z]=local(frame.data(),p,point);
+    Vec3 v{x,.9809553f*y-.1942333f*z,.1942333f*y+.9809553f*z};
+    if(point) {v[0]-=.4f;v[1]+=1.0975144f;v[2]-=.0268215f;}
+    return v;
+}
+
+PetMeasurements Pet::measure(const Lod& lod) const {
+    constexpr float stud=.8f;
+    constexpr std::array<unsigned,4> limbs{2,4,7,9};
+    PetMeasurements m;
+    m.foot_y_studs.fill(std::numeric_limits<float>::infinity());
+    Vec3 lo{},hi{};
+    bool first=true;
+    for(const auto& mesh:lod) {
+        const auto limb=std::find(limbs.begin(),limbs.end(),bone.at(mesh.part));
+        for(const auto& v:mesh.vertices) {
+            const auto p=place(v.position,true);
+            if(first) { lo=hi=p; first=false; }
+            for(int i=0;i<3;++i) {
+                lo[i]=std::min(lo[i],p[i]);
+                hi[i]=std::max(hi[i],p[i]);
+            }
+            if(limb!=limbs.end()) {
+                auto& foot=m.foot_y_studs[limb-limbs.begin()];
+                foot=std::min(foot,p[1]/stud);
+            }
+        }
+    }
+    for(int i=0;i<3;++i) m.size_studs[i]=(hi[i]-lo[i])/stud;
+    return m;
+}
+
+std::string PetMeasurements::rejection() const {
+    constexpr Vec3 limit{12,10,15};
+    for(int i=0;i<3;++i)
+        if(!(size_studs[i]<=limit[i])) return "pet exceeds 12 x 10 x 15 studs";
+    for(float y:foot_y_studs) {
+        if(!std::isfinite(y)) return "missing limb geometry";
+        if(std::abs(y)>.2f) return "foot outside +/-0.2 studs of ground";
+    }
+    return {};
+}
+
 void Pet::align(Model& model) const {
-    // Stock bind frame derived from the cat's upper bar and neck pivot.
-    auto place=[&](Vec3 p,bool point) {
-        auto [x,y,z]=local(frame.data(),p,point);
-        Vec3 v{x,.9809553f*y-.1942333f*z,.1942333f*y+.9809553f*z};
-        if(point) {v[0]-=.4f;v[1]+=1.0975144f;v[2]-=.0268215f;}
-        return v;
-    };
     for(auto& lod:model.lods) for(auto& m:lod) {
         if(!bone.contains(m.part)) throw std::runtime_error("missing pet bone assignment");
         for(auto& v:m.vertices) {

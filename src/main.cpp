@@ -89,6 +89,11 @@ void run(cop2::Options o) {
                 {"designs",info.designs},{"multiBoneParts",info.multi_bone_parts},
                 {"decoratedParts",info.decorated_parts},{"unmodeled",info.unmodeled}};
     result["modelType"]=job.model_type;
+    if(!job.pet_rejection.empty()) result["petRejection"]=job.pet_rejection;
+    if(job.pet_measurements) {
+        const auto& m=*job.pet_measurements;
+        result["petMeasurements"]={{"sizeStuds",m.size_studs},{"footYStuds",m.foot_y_studs}};
+    }
     result["schema"]=1;
     result["command"]=o.command;
     result["inputBytes"]=input.size();

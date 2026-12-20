@@ -54,7 +54,7 @@ The JSON report includes `modelType`. The legacy `--preset` option remains avail
 ### Quadruped pets
 
 ```sh
-cop2 inspect pq_pony.lxfml --type automatic
+cop2 inspect pq_pony.lxfml --client ./Client --type automatic
 cop2 build pq_pony.lxfml --client ./Client --type quadruped-pet --optimize --icon
 cop2 render pq_pony.nif --type automatic --output preview.png
 ```
@@ -62,8 +62,20 @@ cop2 render pq_pony.nif --type automatic --output preview.png
 The client must contain the unpacked 1.10.64 goat NIF and KFM and the cat animation header. The build uses
 the existing rig and clips. The input needs a rigid system with a stacked,
 opposed 2540 pair and four distinct limb joints. Head and tail are optional.
-An unconnected part on a recognized pet stops export. Use explicit pet mode
-when authoring so missing joints cannot silently produce a static NIF.
+With `--type automatic`, COP2 checks the whole LOD0 mesh in the rig's bind
+pose before optimization. X, Y and Z may span up to 12, 10 and 15 studs.
+The lowest vertex of each limb must lie within 0.2 studs of the ground.
+A disconnected part, invalid rig or failed measurement leaves the model
+as a static brick build in its original orientation. Missing client parts
+and materials can still prevent assembly.
+
+The JSON report gives `petRejection` for a failed match and `petMeasurements`
+when geometry was measured. `sizeStuds` is XYZ. `footYStuds` contains the
+two front feet followed by the rear pair. Negative values are below ground.
+Without a client, inspection checks only the structure.
+
+Explicit `--type quadruped-pet` requires a valid connected rig and lets
+content authors bypass the size and foot limits.
 
 The KFM defaults to the NIF's sibling with the same stem. Override it with
 `--kfm PATH.kfm`. Keep the generated `_anim.h` file beside its KFM. The header

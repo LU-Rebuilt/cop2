@@ -50,7 +50,15 @@ struct Dispatch {
     double upload_ms{}, accel_ms{}, dispatch_ms{}, readback_ms{};
 };
 
+struct PetMeasurements {
+    lu::brick::Vec3 size_studs{};
+    std::array<float,4> foot_y_studs{}; // Front pair, then rear pair, in rig palette order.
+    std::string rejection() const;
+};
+
 struct Result {
+    std::optional<PetMeasurements> pet_measurements;
+    std::string pet_rejection;
     std::vector<std::filesystem::path> module_assets;
     std::string image_preset,model_type;
     std::vector<uint8_t> kfm, animation_header;
