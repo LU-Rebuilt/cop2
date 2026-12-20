@@ -186,7 +186,7 @@ Bytes encode_dds(unsigned width, unsigned height, View rgba) {
 
 // Iterate from LU's first stream root. At each range node child zero
 // represents highest detail, including intentionally empty material groups.
-static Lod read_lod(const lu::assets::NifFile& file, std::vector<std::string>& warnings, const Limits& budget) {
+static Lod read_lod(const lu::assets::NifFile& file, std::vector<std::string>& warnings, const Limits& budget, bool pet=false) {
     require(!file.roots.empty(), "NIF: missing object root");
     const auto root = file.roots.front();
     std::vector<const lu::assets::NifNode*> nodes(file.num_blocks);
@@ -208,6 +208,7 @@ static Lod read_lod(const lu::assets::NifFile& file, std::vector<std::string>& w
         auto entry = stack.back();
         stack.pop_back();
         const auto id = entry.id;
+        if(pet && id>=0 && static_cast<size_t>(id)<nodes.size() && file.block_type(id)=="NiCamera") continue;
         require(id >= 0 && static_cast<std::size_t>(id) < nodes.size() && nodes[id], "NIF: invalid scene node");
         require(!seen[id], "NIF: cyclic or shared child node");
         seen[id] = true;
@@ -226,7 +227,7 @@ static Lod read_lod(const lu::assets::NifFile& file, std::vector<std::string>& w
             if (child != -1) stack.push_back({child,local,entry.material,entry.surface});
         }
         if (n.data_ref < 0) continue;
-        require(n.skin_instance_ref < 0, "NIF: skinned geometry is unsupported");
+        require(pet || n.skin_instance_ref < 0, "NIF: skinned geometry is unsupported");
         auto* src = geometry.at(n.data_ref);
         require(src, "NIF: missing geometry");
         if (src->triangles.empty()) continue;
@@ -274,10 +275,17 @@ static Lod read_lod(const lu::assets::NifFile& file, std::vector<std::string>& w
     return lod;
 }
 
-Lod read_nif_lod(View data, std::vector<std::string>& warnings) {
+Lod read_nif_lod(View data, std::vector<std::string>& warnings, bool* quadruped) {
     const Limits budget;
     require(!data.empty() && data.size() <= budget.max_input_bytes,"invalid NIF input size");
-    return read_lod(lu::assets::nif_parse(data),warnings,budget);
+    auto file=lu::assets::nif_parse(data);
+    if(quadruped) {
+        *quadruped=std::any_of(file.nodes.begin(),file.nodes.end(),[](auto& n){return n.skin_instance_ref>=0;});
+        for(auto name:{"Accumulation_Root","shoulder_l","shoulder_r","hip_l","hip_r","tail"})
+            if(std::none_of(file.nodes.begin(),file.nodes.end(),[&](auto& n){return n.name==name;}))
+                *quadruped=false;
+    }
+    return read_lod(file,warnings,budget,quadruped && *quadruped);
 }
 
 Lod module_geometry(const lu::modular::Assembly& assembly, const Limits& limits,

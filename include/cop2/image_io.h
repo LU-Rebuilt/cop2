@@ -4,8 +4,8 @@
 namespace lu::modular { struct Assembly; }
 
 namespace cop2 {
-// Reads the highest detail of a trusted, static, vertex-colored LU NIF.
-lu::brick::Lod read_nif_lod(std::span<const std::uint8_t> data, std::vector<std::string>& warnings);
+// Optional quadruped detection reads the rigid mesh in its bind pose.
+lu::brick::Lod read_nif_lod(std::span<const std::uint8_t> data, std::vector<std::string>& warnings, bool* quadruped=nullptr);
 
 lu::brick::Lod module_geometry(const lu::modular::Assembly& assembly,
     const lu::brick::Limits& limits, std::vector<std::string>& warnings);

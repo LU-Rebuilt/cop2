@@ -2,6 +2,7 @@
 #include "cop2/image_io.h"
 #include "netdevil/modular/modular.h"
 #include "exterior.h"
+#include "pet.h"
 #include "lego/ldraw/ldraw.h"
 #ifdef COP2_GPU
 #include "gpu/backend.h"
@@ -64,6 +65,18 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     if((input.empty() && o.assembly_part_lots.empty())||input.size()>o.limits.max_input_bytes)
         throw std::runtime_error("input empty or exceeds configured byte limit");
     Result result;
+    auto select=[&](ModelType t) {
+        switch(t) {
+        case ModelType::QuadrupedPet: result.model_type="quadruped-pet"; o.preset="QuadrupedPet"; break;
+        case ModelType::Rocket: result.model_type="rocket"; o.preset="Rocket"; break;
+        case ModelType::Car: result.model_type="car"; o.preset="Car"; break;
+        default: result.model_type="brick-build"; break;
+        }
+        result.image_preset=o.preset;
+    };
+    select(o.type.value_or(ModelType::BrickBuild));
+    if(o.operation!=Operation::Render && (o.type==ModelType::Car || o.type==ModelType::Rocket))
+        throw std::invalid_argument("car and rocket require render with modules or a NIF");
     auto check=[&] {
         if(o.settings.cancel.stop_requested()||o.limits.cancel.stop_requested())
             throw std::runtime_error("processing canceled");
@@ -88,13 +101,21 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     };
     if(o.operation==Operation::Render) {
         Lod lod;
-        if(o.assembly_part_lots.empty()) stage("readNif",[&]{ lod=read_nif_lod(input,result.warnings); });
+        if(o.assembly_part_lots.empty()) stage("readNif",[&]{
+            bool rigged=false;
+            bool detect=o.type==ModelType::Automatic || o.type==ModelType::QuadrupedPet;
+            lod=read_nif_lod(input,result.warnings,detect?&rigged:nullptr);
+            if(rigged) select(ModelType::QuadrupedPet);
+        });
         else stage("assemble",[&] {
             if(o.client.empty()) throw std::invalid_argument("modules require client");
             auto assembly=lu::modular::assemble(o.client,o.assembly_part_lots,o.limits.max_input_bytes);
             result.module_assets.push_back(assembly.database);
             for(const auto& part:assembly.parts) result.module_assets.push_back(part.asset);
-            o.preset=assembly.build_type==3?"Rocket":"Car";
+            auto kind=assembly.build_type==3?ModelType::Rocket:ModelType::Car;
+            if(o.type && o.type!=ModelType::Automatic && o.type!=kind)
+                throw std::invalid_argument("model type conflicts with module LOTs");
+            select(kind);
             lod=module_geometry(assembly,o.limits,result.warnings);
         });
         image(lod);
@@ -134,12 +155,20 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
         if(!o.ldraw) xml=read_xml(input,o.limits);
         result.inventory=inspect(xml);
     });
+    std::optional<Pet> pet;
+    if(o.type==ModelType::Automatic || o.type==ModelType::QuadrupedPet) {
+        pet=recognize_pet(xml);
+        if(pet) select(ModelType::QuadrupedPet);
+        else if(o.type==ModelType::QuadrupedPet)
+            throw std::invalid_argument("expected one 2540 chassis and four distinct limb joints in RigidSystems");
+    }
     if(o.operation==Operation::Convert) result.lxfml=xml;
     if(o.client.empty()) return result;
     Model model;
     if(o.settings.cancel.stop_possible()) o.limits.cancel=o.settings.cancel;
     stage("assemble",[&] {
         model=assemble(xml,o.client,o.limits,cache);
+        if(pet) pet->align(model);
         model.ranges=o.ranges;
         validate(model);
         result.resources=std::move(model.resources);
@@ -152,6 +181,16 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     if(o.materials) stage("materials",[&]{ apply_materials(model,o.settings); });
     result.warnings.insert(result.warnings.end(),model.warnings.begin(),model.warnings.end());
     if(!build) return result;
+    if(pet) {
+        if(o.nif_name.empty()) throw std::invalid_argument("pet build requires nif_name");
+        result.shader_id=1;
+        result.kfm=pet_kfm(o.client,o.nif_name);
+        auto root=std::filesystem::is_directory(o.client/"res")?o.client/"res":o.client;
+        result.module_assets.push_back(root/"mesh/pets/quadruped/pq_goat.nif");
+        result.module_assets.push_back(root/"animations/pets/quadrupeds/pq_goat.kfm");
+        result.warnings.emplace_back("Quadruped export uses one opaque LOD with the stock goat rig");
+    }
+    auto export_mesh=[&]{ return pet?pet->skin(model.lods.front(),o.client):write_nif(model); };
 #ifdef COP2_TRACING
     std::string fallback;
     Lod original;
@@ -209,16 +248,39 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
         if(o.automatic_ground) o.visibility.ground=ground_height(model);
         result.ground=o.visibility.ground;
         for(auto& lod:model.lods) {
-            auto mask=dispatch("hsr",result.masks.size(),
-                [&]{return classify_model(lod,o.settings,o.visibility);},
-                [&](auto& device){return device.classify(lod,lod,o.settings,o.visibility);});
-            if(result.dispatches.back().backend=="gpu") protect_exterior(lod,mask,o.settings,o.visibility);
+            auto classify_group=[&](const Lod& group) {
+                auto mask=dispatch("hsr",result.masks.size(),
+                    [&]{return classify_model(group,o.settings,o.visibility);},
+                    [&](auto& device){return device.classify(group,group,o.settings,o.visibility);});
+                if(result.dispatches.back().backend=="gpu") protect_exterior(group,mask,o.settings,o.visibility);
+                return mask;
+            };
+            Mask mask;
+            if(!pet) mask=classify_group(lod);
+            else {
+                // A moving limb must never hide faces on another limb.
+                std::map<unsigned,std::vector<size_t>> groups;
+                for(size_t i=0;i<lod.size();++i) groups[pet->bone.at(lod[i].part)].push_back(i);
+                mask.hidden.resize(lod.size());
+                for(auto& [bone,ids]:groups) {
+                    Lod group;
+                    for(auto i:ids) group.push_back(std::move(lod[i]));
+                    auto part=classify_group(group);
+                    for(size_t j=0;j<ids.size();++j) {
+                        lod[ids[j]]=std::move(group[j]);
+                        mask.hidden[ids[j]]=std::move(part.hidden.at(j));
+                    }
+                    mask.points+=part.points; mask.rays+=part.rays; mask.removed+=part.removed;
+                    mask.exterior_rays+=part.exterior_rays; mask.restored+=part.restored;
+                    mask.setup_ms+=part.setup_ms; mask.trace_ms+=part.trace_ms; mask.exterior_ms+=part.exterior_ms;
+                }
+            }
             filter(lod,mask);
             if(!o.include_mask) mask.hidden.clear();
             result.masks.push_back(std::move(mask));
         }
     });
-    if(o.include_unlit) stage("unlit",[&]{ result.unlit=write_nif(model); });
+    if(o.include_unlit) stage("unlit",[&]{ result.unlit=export_mesh(); });
     if(o.lighting) stage("lighting",[&] {
         for(auto& lod:model.lods) {
             auto b=dispatch("lighting",result.bakes.size(),
@@ -261,14 +323,14 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
         result.comparison=encode_png(1536,512,pixels);
     });
 #endif
-    stage("export",[&]{ result.nif=write_nif(model); });
+    stage("export",[&]{ result.nif=export_mesh(); });
     result.stage_ms["readback"]=result.nif.readback_ms;
     result.stage_ms["export"]-=result.nif.readback_ms;
 #ifdef COP2_TRACING
     if(o.icon_from_nif) {
         // Use exactly the data available to a later standalone render, including NIF quantization.
         Lod saved;
-        stage("readNif",[&]{ saved=read_nif_lod(result.nif.bytes,result.warnings); });
+        stage("readNif",[&]{ bool rigged=false; saved=read_nif_lod(result.nif.bytes,result.warnings,pet?&rigged:nullptr); });
         image(saved);
     }
 #endif

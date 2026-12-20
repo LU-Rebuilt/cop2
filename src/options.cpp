@@ -168,10 +168,24 @@ Options parse_options(int argc, char** argv) {
         else if (key == "--preview") o.preview = path;
         else if (key == "--icon") o.icon = path;
         else if (key == "--comparison") o.comparison = path;
+        else if (key == "--kfm") o.kfm=path;
+        else if (key == "--type") {
+            const std::string_view value(argv[i]);
+            if(value=="automatic") o.type=ModelType::Automatic;
+            else if(value=="brick-build") o.type=ModelType::BrickBuild;
+            else if(value=="car") o.type=ModelType::Car;
+            else if(value=="rocket") o.type=ModelType::Rocket;
+            else if(value=="quadruped-pet") o.type=ModelType::QuadrupedPet;
+            else throw std::invalid_argument("unknown model type");
+        }
         else if (key == "--preset") o.preset = argv[i];
         else if (key == "--mask") o.mask = path;
         else throw std::invalid_argument("unknown option: " + key);
     }
+    if(seen.contains("--type") && seen.contains("--preset")) throw std::invalid_argument("use --type or legacy --preset");
+    if(modular && !seen.contains("--type")) o.type=ModelType::Automatic;
+    if(!o.kfm.empty() && (o.command!="build" || o.kfm.extension()!=".kfm"))
+        throw std::invalid_argument("--kfm requires build and a .kfm path");
     if (!o.config.empty()) read_config(o);
     if (!client.empty()) o.client = client;
     if(modular) {
@@ -189,6 +203,7 @@ Options parse_options(int argc, char** argv) {
     if(!o.ldraw && !o.mapping.empty()) throw std::invalid_argument("--mapping requires LDraw input");
     if(o.command=="convert") derive(o.output,".lxfml");
     if(o.command=="build") derive(o.output,".nif");
+    if(o.command=="build") o.nif_name=o.output.filename().string();
     if(o.command=="render") derive(o.output,".png");
     if(seen.contains("--report")) derive(o.report,".report.json");
     if(seen.contains("--icon")) derive(o.icon,".dds");
@@ -230,7 +245,7 @@ Options parse_options(int argc, char** argv) {
         o.include_preview=true;
     }
     std::set<fs::path> planned;
-    for (const auto& p : {o.report, o.output, o.mask, o.unlit, o.assembly, o.preview,
+    for (const auto& p : {o.report, o.output, o.kfm, o.mask, o.unlit, o.assembly, o.preview,
                           o.command=="render"?fs::path{}:o.icon, o.comparison}) {
         if(p.empty()) continue;
         auto name=fs::weakly_canonical(fs::absolute(p)).native();

@@ -1,4 +1,4 @@
-# Using COP2 0.3
+# Using COP2
 
 Use a **trusted** LXF or LXFML and a single assembled LU client. Apply the mod overlay before building.
 The clean client is optional and used only to identify unchanged colors. COP2 reads the inputs in place.
@@ -37,6 +37,47 @@ icon remains optional. For tall models, increasing TOML `framing` leaves more sp
 The optimized panel reports the tracing backend actually used (including mixed GPU + CPU runs)
 and elapsed seconds (three decimal places) for HSR plus vertex lighting across all LODs, including device startup
 once. HSR-only builds label that time HSR. Timing varies per run, so comparison PNG hashes can differ.
+
+## Model types
+
+Use `--type` to select the build and its icon together.
+
+| Type | Input and behavior |
+|---|---|
+| `brick-build` | Static brick model. This is the default for existing build jobs. |
+| `automatic` | Recognize a quadruped in authored LXF/LXFML or a rigged NIF. Otherwise use the static path for ordinary builds. Module LOTs select their registered type. |
+| `quadruped-pet` | Require a pet chassis on build. Write a skinned NIF and KFM. Render the bind pose with the pet camera and lighting. |
+| `rocket`, `car` | Render a NIF or a modular build. An explicit type must agree with its module LOTs. |
+
+The JSON report includes `modelType`. The legacy `--preset` option remains available for existing image commands. Use one option at a time.
+
+### Quadruped pets
+
+```sh
+cop2 inspect pq_pony.lxfml --type automatic
+cop2 build pq_pony.lxfml --client ./Client --type quadruped-pet --optimize --icon
+cop2 render pq_pony.nif --type automatic --output preview.png
+```
+
+The client must contain the unpacked 1.10.64 goat NIF and KFM. The build uses
+the existing rig and clips. The input needs a rigid system with a stacked,
+opposed 2540 pair and four distinct limb joints. Head and tail are optional.
+An unconnected part on a recognized pet stops export. Use explicit pet mode
+when authoring so missing joints cannot silently produce a static NIF.
+
+The KFM defaults to the NIF's sibling with the same stem. Override it with
+`--kfm PATH.kfm`. In C++ set `Request::nif_name` to the deployed NIF filename
+and publish `Result::kfm` alongside the other outputs. KFM references assume
+these installation paths under the client res folder, regardless of staging location.
+
+- `mesh/newcontent/pets/quadruped/pq_pony.nif`
+- `animations/newcontent/pets/quadrupeds/pq_pony.kfm`
+- `textures/newcontent/ui/inventory/pets/pq_pony.dds`
+
+The first writer exports one opaque LOD with up to 65,535 vertices and
+65,535 triangles. Processing statistics cover the source LODs. The shapes
+array records the exported LOD. Use shader 1 and reference the KFM from the
+render component. The game database and player inventory are separate steps.
 
 ### Modular icons
 

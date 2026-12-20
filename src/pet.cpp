@@ -1,0 +1,255 @@
+#include "pet.h"
+#include "lego/lxfml/lxfml_reader.h"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <stdexcept>
+#include <zlib.h>
+
+namespace cop2 {
+using namespace lu::brick;
+namespace {
+using Bytes=std::vector<uint8_t>;
+using lu::assets::LxfmlBone;
+using lu::assets::LxfmlRigid;
+using lu::assets::lxfml_parse;
+Vec3 local(const float* t,Vec3 v,bool point=true) {
+    if(point) for(int i=0;i<3;++i) v[i]-=t[9+i];
+    Vec3 r{};
+    for(int i=0;i<3;++i) for(int j=0;j<3;++j) r[i]+=v[j]*t[i*3+j];
+    return r;
+}
+bool near(Vec3 v,Vec3 goal) {
+    float d=0;
+    for(int i=0;i<3;++i) d+=std::pow(v[i]-goal[i],2.f);
+    return d<.02f*.02f;
+}
+// Indices in the client rig palette. Left is +X in the upper bar frame.
+int socket(Vec3 p) {
+    auto [x,y,z]=p;
+    bool front=z>0;
+    if(std::hypot(y-(front?.248f:-.072f),z-(front?.8f:-.8f))>.002f) return 0;
+    if(x>=-.402f && x<=-.048f) return front?4:9;
+    if(x>=.168f && x<=.632f) return front?1:6;
+    if(x>=.848f && x<=1.202f) return front?2:7;
+    return 0;
+}
+}
+std::optional<Pet> recognize_pet(std::span<const uint8_t> xml) {
+    auto file=lxfml_parse(xml);
+    if(file.rigid_systems.empty()) return {};
+    std::map<int,int> owner;
+    std::map<int,const LxfmlRigid*> groups;
+    for(auto& system:file.rigid_systems) for(auto& r:system.rigids) {
+        if(!groups.emplace(r.ref_id,&r).second) return {};
+        for(int b:r.bone_refs) if(!owner.emplace(b,r.ref_id).second) return {};
+    }
+    std::map<int,std::vector<const LxfmlBone*>> bars;
+    for(auto& b:file.bricks) for(auto& p:b.parts) if(p.design_id==2540 && p.bones.size()==1) {
+        auto& bone=p.bones.front();
+        if(bone.has_transformation && owner.contains(bone.ref_id))
+            bars[owner.at(bone.ref_id)].push_back(&bone);
+    }
+    Pet pet;
+    std::optional<int> torso;
+    for(auto& [id,set]:bars) {
+        // Bound the pair search on unrelated large builds.
+        if(set.size()>256) return {};
+        for(auto u:set) for(auto l:set) {
+            auto t=u->transform, s=l->transform;
+            if(!near(local(t,{s[9],s[10],s[11]}),{.8f,-.32f,0}) ||
+               !near(local(t,{s[0],s[1],s[2]},false),{-1,0,0}) ||
+               !near(local(t,{s[3],s[4],s[5]},false),{0,1,0}) ||
+               !near(local(t,{s[6],s[7],s[8]},false),{0,0,-1})) continue;
+            if(torso) return {};
+            torso=id;
+            std::copy_n(t,12,pet.frame.begin());
+        }
+    }
+    if(!torso) return {};
+    const auto& body=*groups.at(*torso);
+    if(!body.has_transformation) return {};
+    std::map<int,std::vector<int>> links;
+    std::map<int,int> role{{*torso,0}};
+    std::set<int> occupied;
+    for(auto& system:file.rigid_systems) for(auto& j:system.joints) {
+        if(j.rigid_refs.size()!=2) return {};
+        auto a=&j.rigid_refs[0],b=&j.rigid_refs[1];
+        if(b->rigid_ref==*torso) std::swap(a,b);
+        int i=a->rigid_ref,k=b->rigid_ref;
+        if(!groups.contains(i)||!groups.contains(k)) return {};
+        if(i!=*torso) {
+            links[i].push_back(k);
+            links[k].push_back(i);
+            continue;
+        }
+        Vec3 p{};
+        const auto t=body.transformation;
+        Vec3 anchor=a->has_vec3_form?Vec3{a->t[0],a->t[1],a->t[2]}:Vec3{a->tx,a->ty,a->tz};
+        for(int n=0;n<3;++n) p[n]=t[n+9]+t[n]*anchor[0]+t[n+3]*anchor[1]+t[n+6]*anchor[2];
+        int slot=socket(local(pet.frame.data(),p));
+        if(slot && !occupied.insert(slot).second) return {};
+        if(!role.emplace(k,slot).second && role.at(k)!=slot) return {};
+    }
+    for(int limb:{2,4,7,9}) if(!occupied.contains(limb)) return {};
+    std::vector<std::pair<int,int>> todo(role.begin(),role.end());
+    while(!todo.empty()) {
+        auto [id,r]=todo.back(); todo.pop_back();
+        for(int k:links[id]) {
+            if(role.emplace(k,r).second) todo.emplace_back(k,r);
+            else if(role.at(k)!=r) throw std::runtime_error("pet branches share a rigid group");
+        }
+    }
+    for(auto& b:file.bricks) for(auto& p:b.parts) {
+        for(auto& bone:p.bones) {
+            if(!owner.contains(bone.ref_id)||!role.contains(owner.at(bone.ref_id)))
+                throw std::runtime_error("unconnected pet part "+std::to_string(p.ref_id));
+            unsigned r=role.at(owner.at(bone.ref_id));
+            if(!pet.bone.emplace(p.ref_id,r).second && pet.bone.at(p.ref_id)!=r)
+                throw std::runtime_error("pet part spans multiple limbs");
+        }
+    }
+    return pet;
+}
+
+void Pet::align(Model& model) const {
+    // Stock bind frame derived from the cat's upper bar and neck pivot.
+    auto place=[&](Vec3 p,bool point) {
+        auto [x,y,z]=local(frame.data(),p,point);
+        Vec3 v{x,.9809553f*y-.1942333f*z,.1942333f*y+.9809553f*z};
+        if(point) {v[0]-=.4f;v[1]+=1.0975144f;v[2]-=.0268215f;}
+        return v;
+    };
+    for(auto& lod:model.lods) for(auto& m:lod) {
+        if(!bone.contains(m.part)) throw std::runtime_error("missing pet bone assignment");
+        for(auto& v:m.vertices) {
+            v.position=place(v.position,true);
+            v.normal=place(v.normal,false);
+        }
+    }
+}
+
+namespace {
+// The offsets and palette below apply only to the verified 1.10.64 client pair.
+// Refuse other layouts before accessing a single block.
+Bytes resource(std::filesystem::path client,const char* path,size_t size,uint32_t crc) {
+    if(std::filesystem::is_directory(client/"res")) client/="res";
+    std::ifstream f(client/path,std::ios::binary);
+    Bytes data(size);
+    if(!f.read(reinterpret_cast<char*>(data.data()),size)||f.peek()!=EOF||
+       crc32_z(0,data.data(),size)!=crc)
+        throw std::runtime_error(std::string("missing or incompatible 1.10.64 pet template: ")+path);
+    return data;
+}
+struct Buffer:Bytes {
+    template<class T> void put(T value) {
+        auto p=reinterpret_cast<const uint8_t*>(&value);
+        insert(end(),p,p+sizeof(T));
+    }
+    void word(size_t n) {put(uint16_t(n));}
+    void byte(unsigned n) {put(uint8_t(n));}
+    void bounds(const std::vector<Vec3>& points) {
+        Vec3 center{};
+        float radius=0;
+        if(!points.empty()) {
+            auto lo=points.front(),hi=lo;
+            for(auto p:points) for(int i=0;i<3;++i) {
+                lo[i]=std::min(lo[i],p[i]); hi[i]=std::max(hi[i],p[i]);
+            }
+            for(int i=0;i<3;++i) center[i]=(lo[i]+hi[i])*.5f;
+            for(auto p:points) radius=std::max(radius,std::hypot(p[0]-center[0],p[1]-center[1],p[2]-center[2]));
+        }
+        put(center);put(radius+.00001f);
+    }
+};
+}
+NifResult Pet::skin(const Lod& lod,const std::filesystem::path& client) const {
+    auto src=resource(client,"mesh/pets/quadruped/pq_goat.nif",214681,3052009713u);
+    std::vector<Vec3> pos;
+    Buffer normals,colors,indices,weights;
+    constexpr unsigned palette=11;
+    std::array<std::vector<Vec3>,palette> points;
+    constexpr size_t skin=133073;
+    for(auto& m:lod) {
+        if(m.indices.empty()) continue;
+        if(pos.size()+m.vertices.size()>65535 || indices.size()/2+m.indices.size()>3*65535)
+            throw std::runtime_error("pet exceeds single skin partition limit");
+        const unsigned j=bone.at(m.part);
+        float bind[13];
+        std::memcpy(bind,src.data()+skin+57+70*j,sizeof bind);
+        for(auto index:m.indices) indices.word(index+pos.size());
+        for(auto& v:m.vertices) {
+            pos.push_back(v.position);normals.put(v.normal);colors.put(v.color);
+            weights.put(uint32_t(j));
+            Vec3 p{};
+            for(int k=0;k<3;++k) {
+                p[k]=bind[9+k];
+                for(int i=0;i<3;++i) p[k]+=bind[k*3+i]*v.position[i];
+            }
+            points[j].push_back(p);
+        }
+    }
+    const auto nv=pos.size(),nt=indices.size()/6;
+    if(!nt) throw std::runtime_error("empty pet");
+    Buffer shape,data,partition;
+    shape.put(0u);shape.word(nv);shape.byte(0);shape.byte(0);shape.byte(1);
+    for(auto p:pos) shape.put(p);
+    shape.word(0);shape.byte(1);
+    shape.insert(shape.end(),normals.begin(),normals.end());
+    shape.bounds(pos);shape.byte(1);
+    shape.insert(shape.end(),colors.begin(),colors.end());
+    shape.word(0x4000);shape.put(-1);shape.word(nt);shape.put(uint32_t(nt*3));shape.byte(1);
+    shape.insert(shape.end(),indices.begin(),indices.end());shape.word(0);
+    data.insert(data.end(),src.begin()+skin,src.begin()+skin+57);
+    for(unsigned j=0;j<palette;++j) {
+        auto start=src.begin()+skin+57+j*70;
+        data.insert(data.end(),start,start+52);
+        data.bounds(points[j]); data.word(points[j].size());
+    }
+    partition.put(1u);partition.word(nv);partition.word(nt);partition.word(palette);
+    partition.word(0);partition.word(4);
+    for(unsigned i=0;i<palette;++i) partition.word(i);
+    partition.byte(1);
+    for(size_t i=0;i<nv;++i) partition.word(i);
+    partition.byte(1);
+    for(size_t i=0;i<nv;++i) partition.put(Color{1,0,0,0});
+    partition.byte(1);partition.insert(partition.end(),indices.begin(),indices.end());
+    partition.byte(1);partition.insert(partition.end(),weights.begin(),weights.end());
+    // Update block sizes and splice in descending order to keep original offsets valid.
+    auto replace=[&](unsigned block,size_t offset,size_t old,const Buffer& bytes) {
+        uint32_t size=uint32_t(bytes.size());
+        std::memcpy(src.data()+667+block*4,&size,4);
+        src.erase(src.begin()+offset,src.begin()+offset+old);
+        src.insert(src.begin()+offset,bytes.begin(),bytes.end());
+    };
+    replace(19,133900,72918,partition);
+    replace(18,skin,827,data);
+    replace(16,2925,130088,shape);
+    return {0,std::move(src),{1,0,0}};
+}
+
+Bytes pet_kfm(const std::filesystem::path& client,const std::string& name) {
+    if(name.empty() || name.find_first_of("\\/:")!=std::string::npos || name.size()>240)
+        throw std::runtime_error("expected pet NIF filename");
+    auto raw=resource(client,"animations/pets/quadrupeds/pq_goat.kfm",45536,3857122466u);
+    std::string k(raw.begin(),raw.end());
+    // KFM is installed at animations/newcontent/pets/quadrupeds.
+    auto paths=[&](std::string from,std::string to,int expected) {
+        size_t start=0;
+        while((start=k.find(from,start))!=std::string::npos) {
+            uint32_t n;
+            std::memcpy(&n,k.data()+start-4,4);
+            n=uint32_t(n-from.size()+to.size());
+            std::memcpy(k.data()+start-4,&n,4);
+            k.replace(start,from.size(),to);
+            start+=to.size(); --expected;
+        }
+        if(expected) throw std::runtime_error("unexpected KFM references");
+    };
+    paths(".\\animations\\","..\\..\\..\\pets\\quadrupeds\\animations\\",73);
+    paths(".\\..\\..\\..\\mesh\\pets\\quadruped\\pq_goat.nif",
+          "..\\..\\..\\..\\mesh\\newcontent\\pets\\quadruped\\"+name,1);
+    return {k.begin(),k.end()};
+}
+}

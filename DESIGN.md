@@ -6,6 +6,30 @@ COP2 turns a brick model and a resolved client library into deployable assets. A
 server should be able to process the same inputs with the same settings. The fast path builds a complete
 visual asset. Optimization is an explicit choice on any build, including reimport.
 
+## Model types and quadrupeds
+
+Christopher, December 20, 2026
+
+> I'm feeling like we shouldn't differentiate between the two
+
+Model type selects conversion and the default icon rig together. Existing
+static jobs keep their behavior. Automatic detection is opt-in for brick
+models. Rockets and cars use the client's modular build metadata.
+
+> The head and tail are optional.
+
+> just follow our rigid skinning standard with each limb rigidly skinned to the upper leg bone.
+
+The two opposing 2540 bars define orientation. Four outer attachments identify
+the limbs. Follow joints from each attachment and assign complete branches to
+the shoulders and hips. Use root for the body, neck for the head and tail for
+the tail. Preserve the full skeleton even when a bone has no vertices.
+HSR runs independently on each moving group. Pet icons use the aligned bind pose.
+
+COP2 reads the installed 1.10.64 template pair and checks file lengths and CRCs
+before applying the layout-specific writer. No game files ship with the tool.
+The [CLI guide](CLI.md#quadruped-pets) describes the supported input and installation paths.
+
 ## Boundaries
 
 “Preserve the HKX work on a separate branch for LU Studio and remove it from COP2 completely.”

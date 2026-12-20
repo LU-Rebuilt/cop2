@@ -52,7 +52,7 @@ void run(cop2::Options o) {
     cop2::Outputs outputs(modular?o.client:o.source,o.replace);
     namespace fs=std::filesystem;
     auto protect=[&](const fs::path& dependency) {
-        for(const auto& p:{o.output,o.icon,o.unlit,o.assembly,o.preview,o.mask,o.report,o.comparison})
+        for(const auto& p:{o.output,o.kfm,o.icon,o.unlit,o.assembly,o.preview,o.mask,o.report,o.comparison})
             if(!p.empty() && fs::exists(p) && fs::equivalent(p,dependency))
                 throw std::invalid_argument("output would overwrite a source dependency");
     };
@@ -71,6 +71,11 @@ void run(cop2::Options o) {
         return std::string(bytes.begin(),bytes.end());
     };
     auto job=cop2::run_job(o,input);
+    if(!job.kfm.empty()) {
+        if(o.kfm.empty()) o.kfm=fs::path(o.output).replace_extension(".kfm");
+        if(!o.config.empty()) protect(o.config);
+        outputs.stage(o.kfm,job.kfm);
+    } else if(!o.kfm.empty()) throw std::invalid_argument("--kfm needs a recognized quadruped pet");
     for(const auto& path:job.module_assets) protect(path);
     auto& info=job.inventory;
     Json result=Json::object();
@@ -78,6 +83,7 @@ void run(cop2::Options o) {
         result={{"versionMajor",info.version_major},{"bricks",info.bricks},{"parts",info.parts},
                 {"designs",info.designs},{"multiBoneParts",info.multi_bone_parts},
                 {"decoratedParts",info.decorated_parts},{"unmodeled",info.unmodeled}};
+    result["modelType"]=job.model_type;
     result["schema"]=1;
     result["command"]=o.command;
     result["inputBytes"]=input.size();
@@ -98,7 +104,7 @@ void run(cop2::Options o) {
         const auto before=job.original.front().triangles, after=job.processed.front().triangles;
         outputs.stage(o.comparison,job.comparison);
         result["comparison"]={{"before",before},{"after",after},{"removed",before-after},
-            {"reductionPercent",100.0*(before-after)/before},{"preset",o.preset},{"panelSize",512}};
+            {"reductionPercent",100.0*(before-after)/before},{"preset",job.image_preset},{"panelSize",512}};
     }
     if(o.materials) {
         result["variation"]=o.settings.variation;
@@ -176,10 +182,11 @@ int main(int argc, char** argv) {
                      "cop2 convert MODEL.ldr|mpd|dat [--mapping ldraw.xml] [--output MODEL.lxfml]\n"
                      "Model inputs: LXF, LXFML, LDR, MPD, model DAT. --mapping optional for LDraw.\n"
                      "cop2 build MODEL --client DIR [--output MODEL.nif]\n"
+                     "  --type automatic|brick-build|quadruped-pet [--kfm MODEL.kfm]\n"
                      "Outputs default beside MODEL. Use --output-dir DIR or individual filenames.\n"
                      "Options: --config FILE.toml --report [FILE.json] --timings --replace --materials\n"
 #ifdef COP2_TRACING
-                     "cop2 render MODEL.nif [--output IMAGE.png] [--preset BrickBuild|Car|Rocket]\n"
+                     "cop2 render MODEL.nif [--output IMAGE.png] [--type automatic|brick-build|quadruped-pet|car|rocket]\n"
                      "cop2 render --modules 1:4713+1:4714+1:4715 --client CLIENT --output IMAGE.dds [--assembly PREVIEW.nif]\n"
                      "Add --icon-from-nif for reproducible server redraws from the exported mesh.\n"
                      "Build with lighting accepts --unlit FILE.nif for a pre-bake copy.\n"

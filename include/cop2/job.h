@@ -9,10 +9,13 @@
 
 namespace cop2 {
 enum class Operation { Inspect, Build, Render, Convert };
+enum class ModelType { Automatic, BrickBuild, Car, Rocket, QuadrupedPet };
 enum class Image { None, Png, Dds };
 enum class Backend { Auto, Cpu, Gpu };
 
 struct Request {
+    std::optional<ModelType> type; // Omitted: static brick build or infer from modular LOTs.
+    std::string nif_name;
     Backend backend{Backend::Auto};
     Operation operation{Operation::Build};
     std::string assembly_part_lots;
@@ -48,7 +51,8 @@ struct Dispatch {
 
 struct Result {
     std::vector<std::filesystem::path> module_assets;
-    std::string image_preset;
+    std::string image_preset,model_type;
+    std::vector<uint8_t> kfm;
     std::vector<Dispatch> dispatches;
     Inventory inventory;
     std::map<std::string,std::uint32_t> resources;

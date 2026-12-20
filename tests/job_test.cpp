@@ -19,6 +19,45 @@ int main(int argc,char** argv) try {
     auto plain=cop2::run_job(q,data,&cache);
     require(plain.nif.bytes==write_nif(assemble(read_xml(data),dir)).bytes,"plain job differs");
     require(plain.inventory.parts==1 && plain.original.size()==3,"inventory");
+    auto detect=q;
+    detect.type=cop2::ModelType::Automatic;
+    auto fallback=cop2::run_job(detect,data,&cache);
+    require(fallback.model_type=="brick-build" && fallback.nif.bytes==plain.nif.bytes &&
+            fallback.kfm.empty(),"automatic preserves static builds");
+    detect.type=cop2::ModelType::QuadrupedPet;
+    bool rejected=false;
+    try { cop2::run_job(detect,data,&cache); }
+    catch(const std::invalid_argument&) { rejected=true; }
+    require(rejected,"explicit pet requires a chassis");
+    // Minimal four-way chassis, without head and tail. No game resources required.
+    auto chassis=[](int legs,bool loose=false) {
+        std::string bricks,groups,joints;
+        const char* anchors[]={"1,.248,.8","-.2,.248,.8","1,-.072,-.8","-.2,-.072,-.8"};
+        for(int i=0;i<2+legs+int(loose);++i) {
+            auto id=std::to_string(i);
+            std::string design=i<2?"2540":"2555";
+            std::string transform=i==1?"-1,0,0,0,1,0,0,0,-1,.8,-.32,0":"1,0,0,0,1,0,0,0,1,0,0,0";
+            bricks+="<Brick refID='"+id+"' designID='"+design+"'><Part refID='"+id+"' designID='"+design+
+                "' materials='1'><Bone refID='"+id+"' transformation='"+transform+"'/></Part></Brick>";
+            if(i<2) continue;
+            groups+="<Rigid refID='"+id+"' transformation='"+transform+"' boneRefs='"+id+"'/>";
+            if(i<2+legs) joints+="<Joint type='hinge'><RigidRef rigidRef='0' a='1,0,0' t='"+
+                std::string(anchors[i-2])+"'/><RigidRef rigidRef='"+id+"' a='1,0,0' t='0,0,0'/></Joint>";
+        }
+        return zip("IMAGE100.LXFML","<LXFML versionMajor='5'><Bricks>"+bricks+
+            "</Bricks><RigidSystems><RigidSystem><Rigid refID='0' transformation='1,0,0,0,1,0,0,0,1,0,0,0' boneRefs='0,1'/>"+
+            groups+joints+"</RigidSystem></RigidSystems></LXFML>");
+    };
+    detect.operation=cop2::Operation::Inspect;
+    detect.client.clear();
+    require(cop2::run_job(detect,chassis(4)).model_type=="quadruped-pet","head and tail are optional");
+    rejected=false;
+    try { cop2::run_job(detect,chassis(3)); }
+    catch(const std::invalid_argument&) { rejected=true; }
+    require(rejected,"missing leg");
+    rejects([&]{cop2::run_job(detect,chassis(4,true));},"unconnected pet part");
+    detect.type=cop2::ModelType::Automatic;
+    require(cop2::run_job(detect,chassis(3)).model_type=="brick-build","three legs must stay static");
     auto decal=raw;
     decal.replace(decal.find("decoration="),14,"decoration=\"25,0\"");
     auto printed=zip("IMAGE100.LXFML",decal);

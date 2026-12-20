@@ -23,11 +23,15 @@ Rig rig_for(std::string_view preset) {
     if (name=="car" || name=="brickbuild")
         return {{{-.756203f,-.334462f,-.562398f},{-.259540f,.942306f,-.211419f},50},
                 {{{.228931f,.769358f,.596388f},{2.5f,2.5f,2.5f},key_min_cos}}};
+    if (name=="quadrupedpet")
+        return {{{-.67f,-.31f,-.674f},{0,1,0},58},
+                {{{.4f,.74f,.54f},{2.6f,2.44f,2.25f},key_min_cos},
+                 {{-.82f,.5f,-.28f},{.45f,.56f,.75f},std::cos(18*degree)}}};
     if (name=="rocket")
         return {{{-.337619f,-.715482f,-.611636f},{.911378f,-.410964f,-.022336f},35},
                 {{{.896296f,.235753f,.375597f},Vec3{1,.938685f,.930111f}*2,key_min_cos},
                  {{-.743997f,.021427f,.667839f},Vec3{.313988f,.603827f,1}*.22f,std::cos(7.5f*degree)}}};
-    throw std::invalid_argument("unknown UGC preset (expected BrickBuild, Car or Rocket)");
+    throw std::invalid_argument("unknown UGC preset (expected BrickBuild, Car, Rocket or QuadrupedPet)");
 }
 
 Frame frame(const Lod& lod, const CameraOverride& camera, float scale) {

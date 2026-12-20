@@ -67,6 +67,8 @@ int main() try {
     require(bench==render(lod,settings,"Car",32,8),"shared camera and sun");
     require(bench!=render(lod,settings,"Rocket",32,8),"distinct Rocket preset");
 
+    require(bench!=render(lod,settings,"QuadrupedPet",32,8),"distinct pet preset");
+
     // Face away from the sun. A grazing red surface gets a colored rim even in shadow.
     auto grazing=lod;
     for(auto& v:grazing[0].vertices) {
