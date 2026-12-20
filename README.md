@@ -25,7 +25,7 @@ auto result = cop2::run_job(request, source_bytes, &cache);
 For LDraw set `request.ldraw`, supply a trusted `mapping_xml` view as needed and resolve external
 models with `read_submodel`. Keep referenced input alive through the call. `Operation::Convert` returns
 LXFML bytes. With HSR, `include_comparison` returns a PNG in `result.comparison`. The
-[shared brick modules](https://github.com/LU-Rebuilt/lu-assets/tree/c95b2a205b3fe22f49a6dc2bc6f033e402732369/src/lego) provide source decoding, placement transforms and connector definitions for COP2 and CCT.
+[shared brick modules](https://github.com/LU-Rebuilt/lu-assets/tree/e7979d1a2c6c35fd458238f9e34cb8787eb8e413/src/lego) provide source decoding, placement transforms and connector definitions for COP2 and CCT.
 
 Use `request.settings.cancel` for cooperative cancellation. Failed jobs throw without publishing.
 See [the development plan](DEVELOPMENT.md#phase-2) and [validation evidence](STATUS.md).
