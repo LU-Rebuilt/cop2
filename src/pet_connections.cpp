@@ -1,11 +1,8 @@
 #include "pet.h"
-#include "common/xml/xml_doc.h"
-#include "lego/lxfml/lxf_archive.h"
+#include "lego/brick_assembly/brick_definition.h"
 #include "lego/lxfml/lxfml_reader.h"
 #include <algorithm>
 #include <cmath>
-#include <numbers>
-#include <sstream>
 #include <stdexcept>
 
 namespace cop2 {
@@ -22,54 +19,9 @@ bool close(Vec3 a,Vec3 b) {
     return dot(d,d)<tolerance*tolerance;
 }
 
-struct Connector {
-    int type;
-    Vec3 position,axis;
-    float length;
+struct Connector : lu::assets::BrickConnector {
     int part=-1;
 };
-
-std::vector<Connector> connectors(std::span<const uint8_t> xml) {
-    std::vector<Connector> out;
-    auto doc=lu::assets::xml_parse(xml);
-    auto group=doc.root()?doc.root()->child("Connectivity"):nullptr;
-    if(!group) return out;
-    for(auto c:group->elements()) {
-        if(c->name!="Axel" && c->name!="Custom2DField") continue;
-        auto number=[&](const char* key){return std::stof(c->attr_value(key).value_or("0"));};
-        int type=std::stoi(c->attr_value("type").value_or("-1"));
-        Vec3 a{number("ax"),number("ay"),number("az")},p{number("tx"),number("ty"),number("tz")};
-        float angle=number("angle")*std::numbers::pi_v<float>/180;
-        auto rotate=[&](Vec3 v) {
-            Vec3 r{};
-            for(int i=0;i<3;++i) {
-                int j=(i+1)%3,k=(i+2)%3;
-                r[i]=std::cos(angle)*v[i]+std::sin(angle)*(a[j]*v[k]-a[k]*v[j])
-                    +(1-std::cos(angle))*dot(a,v)*a[i];
-            }
-            return r;
-        };
-        auto axis=rotate({0,1,0});
-        if(c->name=="Axel") {
-            if(type==6 || type==7) out.push_back({type,p,axis,number("length")});
-            continue;
-        }
-        // The client stores the stud and receiver fields on a half-stud grid.
-        int width=std::stoi(c->attr_value("width").value_or("0"))+1;
-        if(width<=0) continue;
-        std::istringstream cells(c->text());
-        std::string cell;
-        for(int i=0;std::getline(cells,cell,',');++i) {
-            int code;
-            if(!(std::istringstream(cell)>>code)) continue;
-            bool stud=type==23 && code>=0 && code<=3;
-            bool receiver=type==22 && (code==5 || code==7 || code==9 || code==15 || code==17);
-            if(stud || receiver)
-                out.push_back({type,add(p,rotate({.4f*(i%width),0,.4f*(i/width)})),axis,0});
-        }
-    }
-    return out;
-}
 
 bool engages(const Connector& clip,const Connector& bar) {
     float sign=dot(clip.axis,bar.axis)>0?1.f:-1.f;
@@ -97,20 +49,18 @@ bool connect_pet(Pet& pet,const lu::assets::LxfmlFile& file,int upper,int lower,
         if(fresh) {
             auto name="Primitives/"+std::to_string(part.design_id)+".xml";
             try {
-                it->second=connectors(lu::assets::read_brick_archive_entry(database,name,limits.max_input_bytes));
+                auto xmlBytes=lu::assets::brick_definition(database,part.design_id,limits.max_input_bytes);
+                for(auto site:lu::assets::brick_connectors(xmlBytes)) it->second.push_back({site});
             } catch(const std::runtime_error& e) {
                 return reject("cannot infer attachments from "+name+": "+e.what());
             }
         }
         if(it->second.size()>remaining) return reject("pet connector limit exceeded");
         remaining-=it->second.size();
-        const auto& t=part.bones.front().transform;
+        auto t=lu::assets::bone_transform(part.bones.front());
         auto local=[&](Vec3 v,bool point) {
-            Vec3 d{},r{};
-            for(int i=0;i<3;++i) {
-                if(point) d[i]=t[9+i]-frame[9+i];
-                for(int j=0;j<3;++j) d[i]+=t[j*3+i]*v[j];
-            }
+            Vec3 d=point?t.point(v):t.direction(v),r{};
+            if(point) for(int i=0;i<3;++i) d[i]-=frame[9+i];
             for(int i=0;i<3;++i) for(int j=0;j<3;++j) r[i]+=frame[i*3+j]*d[j];
             return r;
         };
