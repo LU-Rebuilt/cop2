@@ -214,7 +214,7 @@ struct Buffer:Bytes {
     }
 };
 }
-NifResult Pet::skin(const Lod& lod,const std::filesystem::path& client) const {
+NifResult Pet::skin(const Lod& lod,const std::filesystem::path& client,bool embed_idle) const {
     auto src=resource(client,"mesh/pets/quadruped/pq_goat.nif",214681,3052009713u);
     std::vector<Vec3> pos;
     Buffer normals,colors,indices,weights;
@@ -273,6 +273,32 @@ NifResult Pet::skin(const Lod& lod,const std::filesystem::path& client) const {
         src.erase(src.begin()+offset,src.begin()+offset+old);
         src.insert(src.begin()+offset,bytes.begin(),bytes.end());
     };
+    if(embed_idle) {
+        // Both layouts are fixed by the resource CRCs. Track pairs 3/4 through
+        // 37/38 are the 18 shared bones, excluding accumulation and IK helpers.
+        auto clip=resource(client,"animations/pets/quadrupeds/animations/pq_m_idle-02.kf",15994,2397924185u);
+        auto offsets=[](const Bytes& bytes,size_t table,size_t start,size_t count) {
+            std::vector<size_t> offsets{start};
+            for(size_t i=0;i<count;++i) {
+                uint32_t length;
+                std::memcpy(&length,bytes.data()+table+4*i,4);
+                offsets.push_back(offsets.back()+length);
+            }
+            return offsets;
+        };
+        const auto k=offsets(clip,230,706,42),n=offsets(src,667,1825,135);
+        constexpr unsigned controllers[]={21,25,29,34,38,42,47,55,59,64,72,77,81,85,90,98,102,107};
+        for(int i=17;i>=0;--i) {
+            unsigned b=controllers[i], track=3+2*i;
+            // Use the sequence's start/stop times and interpolator defaults,
+            // preserving the NIF's target, interpolator and data references.
+            std::memcpy(src.data()+n[b]+14,clip.data()+k[0]+12+20*28+16,8);
+            std::memcpy(src.data()+n[b+1],clip.data()+k[track],32);
+            Buffer keys;
+            keys.insert(keys.end(),clip.begin()+k[track+1],clip.begin()+k[track+2]);
+            replace(b+2,n[b+2],n[b+3]-n[b+2],keys);
+        }
+    }
     replace(19,133900,72918,partition);
     replace(18,skin,827,data);
     replace(16,2925,130088,shape);

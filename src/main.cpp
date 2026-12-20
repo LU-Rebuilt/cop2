@@ -192,7 +192,7 @@ int main(int argc, char** argv) {
                      "cop2 convert MODEL.ldr|mpd|dat [--mapping ldraw.xml] [--output MODEL.lxfml]\n"
                      "Model inputs: LXF, LXFML, LDR, MPD, model DAT. --mapping optional for LDraw.\n"
                      "cop2 build MODEL --client DIR [--output MODEL.nif]\n"
-                     "  --type automatic|brick-build|quadruped-pet [--kfm MODEL.kfm]\n"
+                     "  --type automatic|brick-build|quadruped-pet [--kfm MODEL.kfm | --embed-pet-idle]\n"
                      "Outputs default beside MODEL. Use --output-dir DIR or individual filenames.\n"
                      "Options: --config FILE.toml --report [FILE.json] --timings --replace --materials\n"
 #ifdef COP2_TRACING

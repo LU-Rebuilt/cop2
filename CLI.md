@@ -79,6 +79,13 @@ Without a client, inspection checks only the structure.
 Explicit `--type quadruped-pet` requires a valid connected rig and lets
 content authors bypass the size and foot limits.
 
+For a server that delivers a single NIF, use `--type automatic --embed-pet-idle`
+or set `Request::embed_pet_idle`. Recognized pets loop the stock
+`pq_m_idle-02.kf` clip in the mesh. No KFM or animation header is written.
+Ordinary builds are unchanged. This mode needs the clip in the unpacked
+client and cannot switch between idle and walk. Use the default export for
+installed pets with the full animation set.
+
 The KFM defaults to the NIF's sibling with the same stem. Override it with
 `--kfm PATH.kfm`. Keep the generated `_anim.h` file beside its KFM. The header
 uses the KFM stem, including when that differs from the mesh name. In C++ set

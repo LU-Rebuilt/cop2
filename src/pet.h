@@ -10,7 +10,7 @@ struct Pet {
     lu::brick::Vec3 place(lu::brick::Vec3 p,bool point) const;
     PetMeasurements measure(const lu::brick::Lod&) const;
     void align(lu::brick::Model&) const;
-    lu::brick::NifResult skin(const lu::brick::Lod&,const std::filesystem::path&) const;
+    lu::brick::NifResult skin(const lu::brick::Lod&,const std::filesystem::path&,bool embed_idle) const;
 };
 std::optional<Pet> recognize_pet(std::span<const uint8_t>,std::string& reason,const Request&);
 bool connect_pet(Pet&,const lu::assets::LxfmlFile&,int upper,int lower,

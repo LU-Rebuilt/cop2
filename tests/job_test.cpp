@@ -24,6 +24,11 @@ int main(int argc,char** argv) try {
     auto fallback=cop2::run_job(detect,data,&cache);
     require(fallback.model_type=="brick-build" && fallback.nif.bytes==plain.nif.bytes &&
             fallback.kfm.empty(),"automatic preserves static builds");
+    detect.embed_pet_idle=true;
+    auto ordinary=cop2::run_job(detect,data,&cache);
+    require(ordinary.nif.bytes==plain.nif.bytes && ordinary.kfm.empty() && ordinary.animation_header.empty(),
+            "embedded idle must not require pet assets for a regular build");
+    detect.embed_pet_idle=false;
     detect.type=cop2::ModelType::QuadrupedPet;
     bool rejected=false;
     try { cop2::run_job(detect,data,&cache); }
