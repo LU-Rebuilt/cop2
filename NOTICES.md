@@ -11,9 +11,9 @@ does not provide source access to recipients outside the project.
 
 The paths below are relative to this file in a packaged installation.
 
-- [lu-assets](https://github.com/LU-Rebuilt/lu-assets/tree/d679049653cf2acceb232dc822f63aaf36fbbbb2)
-  provides the format readers and writers. The LDraw translator and LXF archive reader
-  are built from the local lu-assets format extensions in COP2's `shared/upstream`.
+- [lu-assets](https://github.com/LU-Rebuilt/lu-assets/tree/94b21eb4d2ece517ad9fe06a61396f567228e744)
+  provides the format readers and writers. The pinned library also provides the LDraw translator,
+  LXF archive reader, brick definitions and modular assembly.
   No external mapping file is distributed. See `lu_assets/LICENSE` and
   `lu_assets/THIRD_PARTY_NOTICES` for upstream notices covering the wider library.
 - COP2's palette tables were adapted on 2026-12-19 from the DarkflameServer

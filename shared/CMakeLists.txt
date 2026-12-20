@@ -21,7 +21,7 @@ endif()
 if(NOT TARGET lu_assets)
     FetchContent_Declare(lu_assets
         GIT_REPOSITORY https://github.com/LU-Rebuilt/lu-assets.git
-        GIT_TAG d679049653cf2acceb232dc822f63aaf36fbbbb2
+        GIT_TAG 94b21eb4d2ece517ad9fe06a61396f567228e744
         GIT_SUBMODULES ""
         SOURCE_SUBDIR src/cop2_unused)
     FetchContent_MakeAvailable(lu_assets)
@@ -36,23 +36,11 @@ if(NOT TARGET lu_assets)
     target_include_directories(lu_assets PUBLIC "${formats}")
     target_compile_features(lu_assets PUBLIC cxx_std_20)
 
-    # The pinned release predates these format modules. Keep an exact source overlay
-    # until the lu-assets changes land, then select the upstream files and drop it.
-    set(overlay "${CMAKE_CURRENT_SOURCE_DIR}/upstream/src")
-    foreach(module IN ITEMS ldraw/ldraw lxfml/lxf_archive)
-        if(EXISTS "${formats}/lego/${module}.cpp")
-            target_sources(lu_assets PRIVATE "${formats}/lego/${module}.cpp")
-        else()
-            target_sources(lu_assets PRIVATE "${overlay}/lego/${module}.cpp")
-            target_include_directories(lu_assets PUBLIC "${overlay}")
-        endif()
-    endforeach()
-    if(EXISTS "${formats}/netdevil/modular/modular.cpp")
-        target_sources(lu_assets PRIVATE "${formats}/netdevil/modular/modular.cpp")
-    else()
-        target_sources(lu_assets PRIVATE "${overlay}/netdevil/modular/modular.cpp")
-        target_include_directories(lu_assets PUBLIC "${overlay}")
-    endif()
+    target_sources(lu_assets PRIVATE
+        ${formats}/lego/brick_assembly/brick_definition.cpp
+        ${formats}/lego/lxfml/lxf_archive.cpp
+        ${formats}/lego/ldraw/ldraw.cpp
+        ${formats}/netdevil/modular/modular.cpp)
     target_link_libraries(lu_assets PUBLIC ZLIB::ZLIB)
 endif()
 
@@ -62,12 +50,14 @@ target_compile_features(lu_brick PUBLIC cxx_std_20)
 target_include_directories(lu_brick PUBLIC include)
 target_link_libraries(lu_brick PUBLIC lu_assets ZLIB::ZLIB)
 if(BUILD_TESTING)
-    add_executable(ldraw_test upstream/tests/lego/test_ldraw.cpp)
-    target_link_libraries(ldraw_test PRIVATE lu_assets)
-    add_test(NAME ldraw COMMAND ldraw_test)
-    add_executable(modular_test upstream/tests/netdevil/test_modular.cpp)
-    target_link_libraries(modular_test PRIVATE lu_assets)
-    add_test(NAME modular COMMAND modular_test)
+    if(DEFINED lu_assets_SOURCE_DIR)
+        add_executable(ldraw_test "${lu_assets_SOURCE_DIR}/tests/lego/test_ldraw.cpp")
+        target_link_libraries(ldraw_test PRIVATE lu_assets)
+        add_test(NAME ldraw COMMAND ldraw_test)
+        add_executable(modular_test "${lu_assets_SOURCE_DIR}/tests/netdevil/test_modular.cpp")
+        target_link_libraries(modular_test PRIVATE lu_assets)
+        add_test(NAME modular COMMAND modular_test)
+    endif()
     foreach(test IN ITEMS source_test nif_test cache_test)
         if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/${test}.cpp")
             add_executable(${test} tests/${test}.cpp)

@@ -17,7 +17,7 @@ matched byte for byte. The old CLI flag and TOML key fail before output publicat
 
 The CLI and standalone lu::brick target read LXF and LXFML, resolve client resources and build plain NIFs
 with independent typed readback. They use the XML, geometry and NIF code from the pinned
-[lu-assets source](https://github.com/LU-Rebuilt/lu-assets/tree/d679049653cf2acceb232dc822f63aaf36fbbbb2).
+[lu-assets source](https://github.com/LU-Rebuilt/lu-assets/tree/94b21eb4d2ece517ad9fe06a61396f567228e744).
 The dependency is isolated from the artist's working checkout. COP2 0.3.1 keeps lu::brick inside
 the repository. Plain and optimized jobs share [cop2::run_job](include/cop2/job.h). The CLI owns
 files and publication. Optional Vulkan tracing accelerates HSR and lighting. Automatic ground uses
@@ -65,8 +65,7 @@ Windows. Native collision remains unverified. The 0.3.0 measurements below are h
 
 The 0.3 CLI derives requested output names from the outer source filename. The input directory
 is the default. A common output directory can redirect the set and each individual file can
-have its own path. The [format overlay](shared/upstream/README.md) carries the lu-assets LXF and
-LDraw modules while the upstream work is on a local feature branch.
+have its own path. The LXF and LDraw modules now come from the pinned lu-assets revision.
 
 ### Plain model coverage
 
