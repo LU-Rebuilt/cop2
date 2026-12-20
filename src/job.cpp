@@ -199,7 +199,7 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
         auto root=std::filesystem::is_directory(o.client/"res")?o.client/"res":o.client;
         result.module_assets.push_back(root/"mesh/pets/quadruped/pq_goat.nif");
         if(o.embed_pet_idle) {
-            result.module_assets.push_back(root/"animations/pets/quadrupeds/animations/pq_m_idle-02.kf");
+            result.module_assets.push_back(root/"animations/pets/quadrupeds/animations/pq_m_idle-01.kf");
         } else {
             result.kfm=pet_kfm(o.client,o.nif_name);
             result.animation_header=pet_header(o.client,o.kfm_stem.empty()

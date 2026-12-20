@@ -288,7 +288,7 @@ NifResult Pet::skin(const Lod& lod,const std::filesystem::path& client,bool embe
     if(embed_idle) {
         // Both layouts are fixed by the resource CRCs. Track pairs 3/4 through
         // 37/38 are the 18 shared bones, excluding accumulation and IK helpers.
-        auto clip=resource(client,"animations/pets/quadrupeds/animations/pq_m_idle-02.kf",15994,2397924185u);
+        auto clip=resource(client,"animations/pets/quadrupeds/animations/pq_m_idle-01.kf",18130,3012041297u);
         auto offsets=[](const Bytes& bytes,size_t table,size_t start,size_t count) {
             std::vector<size_t> offsets{start};
             for(size_t i=0;i<count;++i) {
@@ -298,13 +298,13 @@ NifResult Pet::skin(const Lod& lod,const std::filesystem::path& client,bool embe
             }
             return offsets;
         };
-        const auto k=offsets(clip,230,706,42),n=offsets(src,667,1825,135);
+        const auto k=offsets(clip,246,806,50),n=offsets(src,667,1825,135);
         constexpr unsigned controllers[]={21,25,29,34,38,42,47,55,59,64,72,77,81,85,90,98,102,107};
         for(int i=17;i>=0;--i) {
             unsigned b=controllers[i], track=3+2*i;
             // Use the sequence's start/stop times and interpolator defaults,
             // preserving the NIF's target, interpolator and data references.
-            std::memcpy(src.data()+n[b]+14,clip.data()+k[0]+12+20*28+16,8);
+            std::memcpy(src.data()+n[b]+14,clip.data()+k[0]+12+24*28+16,8);
             std::memcpy(src.data()+n[b+1],clip.data()+k[track],32);
             Buffer keys;
             keys.insert(keys.end(),clip.begin()+k[track+1],clip.begin()+k[track+2]);

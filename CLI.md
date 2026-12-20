@@ -87,7 +87,7 @@ the rig directly.
 
 For a server that delivers a single NIF, use `--type automatic --embed-pet-idle`
 or set `Request::embed_pet_idle`. Recognized pets loop the stock
-`pq_m_idle-02.kf` clip in the mesh. No KFM or animation header is written.
+`pq_m_idle-01.kf` standing clip in the mesh. No KFM or animation header is written.
 Ordinary builds are unchanged. This mode needs the clip in the unpacked
 client and cannot switch between idle and walk. Use the default export for
 installed pets with the full animation set.
