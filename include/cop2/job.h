@@ -53,6 +53,8 @@ struct Dispatch {
 struct PetMeasurements {
     lu::brick::Vec3 size_studs{};
     std::array<float,4> foot_y_studs{}; // Front pair, then rear pair, in rig palette order.
+    // Columns X, Y, Z and translation, in the source model's LXFML units.
+    std::array<float,12> rig_to_model{};
     std::string rejection() const;
 };
 

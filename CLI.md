@@ -79,6 +79,12 @@ Without a client, inspection checks only the structure.
 Explicit `--type quadruped-pet` requires a valid connected rig and lets
 content authors bypass the size and foot limits.
 
+When automatic detection measures a pet, `petMeasurements.rigToModel` maps
+rig coordinates back to the source model. Its 12 floats follow LXFML order
+(X, Y, Z basis columns and translation in model units). For placement,
+compose the saved model transform with this transform. A following pet uses
+the rig directly.
+
 For a server that delivers a single NIF, use `--type automatic --embed-pet-idle`
 or set `Request::embed_pet_idle`. Recognized pets loop the stock
 `pq_m_idle-02.kf` clip in the mesh. No KFM or animation header is written.

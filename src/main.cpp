@@ -92,7 +92,8 @@ void run(cop2::Options o) {
     if(!job.pet_rejection.empty()) result["petRejection"]=job.pet_rejection;
     if(job.pet_measurements) {
         const auto& m=*job.pet_measurements;
-        result["petMeasurements"]={{"sizeStuds",m.size_studs},{"footYStuds",m.foot_y_studs}};
+        result["petMeasurements"]={{"sizeStuds",m.size_studs},{"footYStuds",m.foot_y_studs},
+                                   {"rigToModel",m.rig_to_model}};
     }
     result["schema"]=1;
     result["command"]=o.command;

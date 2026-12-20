@@ -137,6 +137,18 @@ PetMeasurements Pet::measure(const Lod& lod) const {
     constexpr float stud=.8f;
     constexpr std::array<unsigned,4> limbs{2,4,7,9};
     PetMeasurements m;
+    // place(p) = R p + t. The inverse of the rigid bind transform is
+    // R transpose and -R transpose t. Keep it separate from icon framing.
+    const auto t=place({},true);
+    for(int axis=0;axis<3;++axis) {
+        Vec3 unit{};
+        unit[axis]=1;
+        const auto column=place(unit,false);
+        for(int i=0;i<3;++i) {
+            m.rig_to_model[3*i+axis]=column[i];
+            m.rig_to_model[9+axis]-=column[i]*t[i];
+        }
+    }
     m.foot_y_studs.fill(std::numeric_limits<float>::infinity());
     Vec3 lo{},hi{};
     bool first=true;

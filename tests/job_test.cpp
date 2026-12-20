@@ -1,5 +1,6 @@
 #include "cop2/job.h"
 #include "source_fixture.h"
+#include <cmath>
 
 int main(int argc,char** argv) try {
     std::string raw=R"(<LXFML versionMajor="5"><Bricks><Brick refID="4" designID="2"><Part refID="7" designID="2" materials="330" decoration="0"><Bone refID="1" transformation="1,0,0,0,1,0,0,0,1,3,-4,5"/></Part></Brick></Bricks></LXFML>)";
@@ -74,6 +75,13 @@ int main(int argc,char** argv) try {
     detect.client=dir;
     auto valid=cop2::run_job(detect,chassis(4));
     require(valid.model_type=="quadruped-pet" && valid.pet_measurements,"four grounded feet");
+    // The upper bar in this fixture is at the origin. Its rig-space anchor
+    // must map back to the origin, even though the stock rig is pitched.
+    const auto& pose=valid.pet_measurements->rig_to_model;
+    for(int i=0;i<3;++i)
+        require(std::abs(pose[9+i]-.4f*pose[i]+1.0975144f*pose[3+i]-.0268215f*pose[6+i])<1e-5f,
+                "pet placement recovers authored bar");
+    require(std::abs(pose[0]-1)<1e-5f && std::abs(pose[5]+.1942333f)<1e-5f,"inverse bind rotation");
     for(auto input:{chassis(4,false,-1.4f),chassis(4,false,-.7f),chassis(4,false,-1.12f,11)}) {
         auto check=detect;
         check.operation=cop2::Operation::Build;
