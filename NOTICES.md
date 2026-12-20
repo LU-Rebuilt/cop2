@@ -11,7 +11,7 @@ does not provide source access to recipients outside the project.
 
 The paths below are relative to this file in a packaged installation.
 
-- [lu-assets](https://github.com/LU-Rebuilt/lu-assets/tree/94b21eb4d2ece517ad9fe06a61396f567228e744)
+- [lu-assets](https://github.com/LU-Rebuilt/lu-assets/tree/c95b2a205b3fe22f49a6dc2bc6f033e402732369)
   provides the format readers and writers. The pinned library also provides the LDraw translator,
   LXF archive reader, brick definitions and modular assembly.
   No external mapping file is distributed. See `lu_assets/LICENSE` and
