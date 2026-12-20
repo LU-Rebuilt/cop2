@@ -16,6 +16,7 @@ enum class Backend { Auto, Cpu, Gpu };
 struct Request {
     std::optional<ModelType> type; // Omitted: static brick build or infer from modular LOTs.
     std::string nif_name;
+    std::string kfm_stem; // Defaults to the NIF stem.
     Backend backend{Backend::Auto};
     Operation operation{Operation::Build};
     std::string assembly_part_lots;
@@ -52,7 +53,7 @@ struct Dispatch {
 struct Result {
     std::vector<std::filesystem::path> module_assets;
     std::string image_preset,model_type;
-    std::vector<uint8_t> kfm;
+    std::vector<uint8_t> kfm, animation_header;
     std::vector<Dispatch> dispatches;
     Inventory inventory;
     std::map<std::string,std::uint32_t> resources;

@@ -9,5 +9,6 @@ struct Pet {
     lu::brick::NifResult skin(const lu::brick::Lod&,const std::filesystem::path&) const;
 };
 std::optional<Pet> recognize_pet(std::span<const uint8_t>);
+std::vector<uint8_t> pet_header(const std::filesystem::path&,std::string);
 std::vector<uint8_t> pet_kfm(const std::filesystem::path&,const std::string&);
 }

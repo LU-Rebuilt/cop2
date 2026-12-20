@@ -46,7 +46,7 @@ Use `--type` to select the build and its icon together.
 |---|---|
 | `brick-build` | Static brick model. This is the default for existing build jobs. |
 | `automatic` | Recognize a quadruped in authored LXF/LXFML or a rigged NIF. Otherwise use the static path for ordinary builds. Module LOTs select their registered type. |
-| `quadruped-pet` | Require a pet chassis on build. Write a skinned NIF and KFM. Render the bind pose with the pet camera and lighting. |
+| `quadruped-pet` | Require a pet chassis on build. Write a skinned NIF, KFM and animation header. Render the bind pose with the pet camera and lighting. |
 | `rocket`, `car` | Render a NIF or a modular build. An explicit type must agree with its module LOTs. |
 
 The JSON report includes `modelType`. The legacy `--preset` option remains available for existing image commands. Use one option at a time.
@@ -59,19 +59,23 @@ cop2 build pq_pony.lxfml --client ./Client --type quadruped-pet --optimize --ico
 cop2 render pq_pony.nif --type automatic --output preview.png
 ```
 
-The client must contain the unpacked 1.10.64 goat NIF and KFM. The build uses
+The client must contain the unpacked 1.10.64 goat NIF and KFM and the cat animation header. The build uses
 the existing rig and clips. The input needs a rigid system with a stacked,
 opposed 2540 pair and four distinct limb joints. Head and tail are optional.
 An unconnected part on a recognized pet stops export. Use explicit pet mode
 when authoring so missing joints cannot silently produce a static NIF.
 
 The KFM defaults to the NIF's sibling with the same stem. Override it with
-`--kfm PATH.kfm`. In C++ set `Request::nif_name` to the deployed NIF filename
-and publish `Result::kfm` alongside the other outputs. KFM references assume
+`--kfm PATH.kfm`. Keep the generated `_anim.h` file beside its KFM. The header
+uses the KFM stem, including when that differs from the mesh name. In C++ set
+`Request::nif_name` to the deployed NIF filename and `Request::kfm_stem` when
+overriding the stem. Publish `Result::kfm` and `Result::animation_header`
+together. KFM references assume
 these installation paths under the client res folder, regardless of staging location.
 
 - `mesh/newcontent/pets/quadruped/pq_pony.nif`
 - `animations/newcontent/pets/quadrupeds/pq_pony.kfm`
+- `animations/newcontent/pets/quadrupeds/pq_pony_anim.h`
 - `textures/newcontent/ui/inventory/pets/pq_pony.dds`
 
 The first writer exports one opaque LOD with up to 65,535 vertices and

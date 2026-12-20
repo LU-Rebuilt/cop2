@@ -51,8 +51,9 @@ void run(cop2::Options o) {
                        cop2::read_file(o.source,o.limits.max_input_bytes);
     cop2::Outputs outputs(modular?o.client:o.source,o.replace);
     namespace fs=std::filesystem;
+    fs::path animation_header;
     auto protect=[&](const fs::path& dependency) {
-        for(const auto& p:{o.output,o.kfm,o.icon,o.unlit,o.assembly,o.preview,o.mask,o.report,o.comparison})
+        for(const auto& p:{o.output,o.kfm,animation_header,o.icon,o.unlit,o.assembly,o.preview,o.mask,o.report,o.comparison})
             if(!p.empty() && fs::exists(p) && fs::equivalent(p,dependency))
                 throw std::invalid_argument("output would overwrite a source dependency");
     };
@@ -70,11 +71,15 @@ void run(cop2::Options o) {
         auto bytes=cop2::read_file(path,o.limits.max_input_bytes);
         return std::string(bytes.begin(),bytes.end());
     };
+    if(!o.kfm.empty()) o.kfm_stem=o.kfm.stem().string();
     auto job=cop2::run_job(o,input);
     if(!job.kfm.empty()) {
         if(o.kfm.empty()) o.kfm=fs::path(o.output).replace_extension(".kfm");
+        animation_header=o.kfm.parent_path()/o.kfm.stem();
+        animation_header+="_anim.h";
         if(!o.config.empty()) protect(o.config);
         outputs.stage(o.kfm,job.kfm);
+        outputs.stage(animation_header,job.animation_header);
     } else if(!o.kfm.empty()) throw std::invalid_argument("--kfm needs a recognized quadruped pet");
     for(const auto& path:job.module_assets) protect(path);
     auto& info=job.inventory;

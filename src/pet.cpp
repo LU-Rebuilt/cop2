@@ -229,6 +229,22 @@ NifResult Pet::skin(const Lod& lod,const std::filesystem::path& client) const {
     return {0,std::move(src),{1,0,0}};
 }
 
+Bytes pet_header(const std::filesystem::path& client,std::string stem) {
+    // The stock cat and goat use identical sequence IDs. Match the CRLF header
+    // used by Cat and the working lab pets. Never change the enum entries.
+    auto raw=resource(client,"animations/pets/quadrupeds/pq_cat_anim.h",3200,1412318902u);
+    std::string header(raw.begin(),raw.end());
+    if(stem.empty()) throw std::invalid_argument("empty pet KFM stem");
+    for(char& c:stem)
+        if(!(c>='A' && c<='Z') && !(c>='a' && c<='z') && !(c>='0' && c<='9')) c='_';
+    if(stem.front()>='0' && stem.front()<='9') stem.insert(0,"_");
+    header.replace(header.find("pq_cat_Anim"),6,stem);
+    for(char& c:stem) if(c>='a' && c<='z') c-='a'-'A';
+    for(size_t i=0;(i=header.find("PQ_CAT_ANIM_H__",i))!=std::string::npos;i+=stem.size())
+        header.replace(i,6,stem);
+    return {header.begin(),header.end()};
+}
+
 Bytes pet_kfm(const std::filesystem::path& client,const std::string& name) {
     if(name.empty() || name.find_first_of("\\/:")!=std::string::npos || name.size()>240)
         throw std::runtime_error("expected pet NIF filename");
@@ -247,9 +263,10 @@ Bytes pet_kfm(const std::filesystem::path& client,const std::string& name) {
         }
         if(expected) throw std::runtime_error("unexpected KFM references");
     };
-    paths(".\\animations\\","..\\..\\..\\pets\\quadrupeds\\animations\\",73);
+    // Match the stock KFM convention even for references outside this directory.
+    paths(".\\animations\\",".\\..\\..\\..\\pets\\quadrupeds\\animations\\",73);
     paths(".\\..\\..\\..\\mesh\\pets\\quadruped\\pq_goat.nif",
-          "..\\..\\..\\..\\mesh\\newcontent\\pets\\quadruped\\"+name,1);
+          ".\\..\\..\\..\\..\\mesh\\newcontent\\pets\\quadruped\\"+name,1);
     return {k.begin(),k.end()};
 }
 }

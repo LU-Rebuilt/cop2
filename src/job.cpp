@@ -185,9 +185,12 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
         if(o.nif_name.empty()) throw std::invalid_argument("pet build requires nif_name");
         result.shader_id=1;
         result.kfm=pet_kfm(o.client,o.nif_name);
+        result.animation_header=pet_header(o.client,o.kfm_stem.empty()
+            ? std::filesystem::path(o.nif_name).stem().string() : o.kfm_stem);
         auto root=std::filesystem::is_directory(o.client/"res")?o.client/"res":o.client;
         result.module_assets.push_back(root/"mesh/pets/quadruped/pq_goat.nif");
         result.module_assets.push_back(root/"animations/pets/quadrupeds/pq_goat.kfm");
+        result.module_assets.push_back(root/"animations/pets/quadrupeds/pq_cat_anim.h");
         result.warnings.emplace_back("Quadruped export uses one opaque LOD with the stock goat rig");
     }
     auto export_mesh=[&]{ return pet?pet->skin(model.lods.front(),o.client):write_nif(model); };
