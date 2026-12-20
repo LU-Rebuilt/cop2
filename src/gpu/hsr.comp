@@ -36,7 +36,7 @@ bool escapes(vec3 p,vec3 n,uint64_t key,out uint rays) {
         float dist;
         uvec3 ids;
         vec2 uv;
-        bool found=traceScene(p,d,limit,dist,ids,uv);
+        bool found=traceScene(p,d,limit,dist,ids,uv,0u);
         if(!found && !down) return true;
         for(uint b=0;b<params.boxes;++b)
             if(enters(p,d,box[b],found?dist:limit)) return true;

@@ -39,9 +39,9 @@ vec3 offsetPoint(vec3 p,vec3 n) {
     float mag=max(max(v.x,v.y),max(v.z,1.));
     return p+n*max(1e-5,2.384185791015625e-7*mag);
 }
-bool traceScene(vec3 p, vec3 d, float limit, out float dist, out uvec3 ids, out vec2 uv) {
+bool traceScene(vec3 p, vec3 d, float limit, out float dist, out uvec3 ids, out vec2 uv, uint flags) {
     rayQueryEXT q;
-    rayQueryInitializeEXT(q,scene,gl_RayFlagsOpaqueEXT,255,p,0.,d,limit);
+    rayQueryInitializeEXT(q,scene,gl_RayFlagsOpaqueEXT|flags,255,p,0.,d,limit);
     while(rayQueryProceedEXT(q)) {}
     if(rayQueryGetIntersectionTypeEXT(q,true)==gl_RayQueryCommittedIntersectionNoneEXT) return false;
     dist=rayQueryGetIntersectionTEXT(q,true);

@@ -193,7 +193,11 @@ important models. Guardrails reject over one million points on a face, over 1024
 over 64 bounces or over 4096 lighting samples per vertex.
 
 Lighting starts with sRGB vertex colors decoded to linear RGB. A finite-distance cosine hemisphere
-estimates both visibility and direct irradiance from visible glow. Smoothing mixes each result
+estimates both visibility and direct irradiance from visible glow. The CPU and GPU split each
+vertex's ray budget across its incident triangles by area. Origins range from the vertex
+to halfway toward each triangle's center, capped at one stud height (0.16 model units).
+Backfaces neither block nor emit light during this bake. HSR keeps its two-sided tests.
+Smoothing mixes each result
 halfway toward its normal-weighted neighborhood within the mesh. The surface color multiplies
 visibility plus received light, with source glow as a per-channel floor. Store RGB in sRGB.
 For shader 19, alpha is the clamped maximum channel of source glow plus reflected emitter light.

@@ -35,7 +35,8 @@ class Scene {
     struct Impl;
     std::unique_ptr<Impl> impl;
 public:
-    Scene(const Lod& meshes, const Settings& settings, bool include_transparent = false);
+    enum class Mode { Solid, IncludeTransparent, Lighting };
+    Scene(const Lod& meshes, const Settings& settings, Mode mode = Mode::Solid);
     ~Scene();
     Hit trace(Vec3 from, Vec3 direction, float end = far_ray, float start = 0) const;
     bool occluded(Vec3 from, Vec3 direction, float end = far_ray) const;

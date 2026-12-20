@@ -13,6 +13,10 @@ void test() {
         Scene scene(meshes,s);
         Vec3 from{0,.25f,.25f}, dir{1,0,0};
         auto hit=scene.trace(from,dir);
+        Scene lighting(meshes,s,Scene::Mode::Lighting);
+        if(lighting.occluded(from,dir,2*scale) || lighting.trace(from,dir) ||
+           !lighting.occluded({2*scale,.25f,.25f},{-1,0,0},2*scale))
+            throw std::runtime_error("lighting face orientation");
         if (!hit || std::abs(hit.distance-scale)>scale*1e-5f || hit.normal[0]!=1 ||
             scene.trace(from,dir,scale*.5f) || scene.trace(offset(from+dir*scale,dir),dir))
             throw std::runtime_error("wrong hit or bias");
@@ -21,7 +25,7 @@ void test() {
     }
     m.surface=Surface::Transparent;
     if (Scene(meshes,s).trace({0,.1f,.1f},{1,0,0}) ||
-        !Scene(meshes,s,true).trace({0,.1f,.1f},{1,0,0}))
+        !Scene(meshes,s,Scene::Mode::IncludeTransparent).trace({0,.1f,.1f},{1,0,0}))
         throw std::runtime_error("transparency policy");
     for(unsigned i=0;i<1024;++i) {
         auto d=diffuse({0,1,0},i);

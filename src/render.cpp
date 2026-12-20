@@ -159,7 +159,7 @@ static std::vector<std::uint8_t> beauty(const Lod& lod, const Settings& settings
         !std::isfinite(framing_scale) || framing_scale<1)
         throw std::invalid_argument("icon requires resolution 1..4096, samples 1..1024 and framing scale >= 1");
     check_cancel(settings);
-    const Scene scene(lod,settings,true);
+    const Scene scene(lod,settings,Scene::Mode::IncludeTransparent);
     std::vector<std::uint8_t> rgba(4ull*resolution*resolution);
     const auto byte=[](float x){return static_cast<std::uint8_t>(std::lround(sat(x)*255));};
     parallel_for(resolution,settings,[&](std::size_t y){

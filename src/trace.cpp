@@ -20,7 +20,18 @@ struct Scene::Impl {
     }
 };
 
-Scene::Scene(const Lod& meshes, const Settings& s, bool transparent) : impl(std::make_unique<Impl>()) {
+static void ignoreBackfaces(const RTCFilterFunctionNArguments* args) {
+    const auto n=args->N;
+    for(unsigned i=0;i<n;++i) {
+        if(!args->valid[i]) continue;
+        if(RTCRayN_dir_x(args->ray,n,i)*RTCHitN_Ng_x(args->hit,n,i)+
+           RTCRayN_dir_y(args->ray,n,i)*RTCHitN_Ng_y(args->hit,n,i)+
+           RTCRayN_dir_z(args->ray,n,i)*RTCHitN_Ng_z(args->hit,n,i)>=0)
+            args->valid[i]=0;
+    }
+}
+Scene::Scene(const Lod& meshes, const Settings& s, Mode mode) : impl(std::make_unique<Impl>()) {
+    const bool transparent=mode==Mode::IncludeTransparent;
     check_cancel(s);
     if (s.threads>std::max(1u,std::thread::hardware_concurrency()))
         throw std::invalid_argument("threads exceeds available logical processors");
@@ -47,6 +58,10 @@ Scene::Scene(const Lod& meshes, const Settings& s, bool transparent) : impl(std:
             mesh.vertices.data(),offsetof(Vertex,position),sizeof(Vertex),mesh.vertices.size());
         rtcSetSharedGeometryBuffer(geometry,RTC_BUFFER_TYPE_INDEX,0,RTC_FORMAT_UINT3,
             mesh.indices.data(),0,3*sizeof(std::uint32_t),mesh.indices.size()/3);
+        if(mode==Mode::Lighting) {
+            rtcSetGeometryIntersectFilterFunction(geometry,ignoreBackfaces);
+            rtcSetGeometryOccludedFilterFunction(geometry,ignoreBackfaces);
+        }
         rtcCommitGeometry(geometry);
         rtcAttachGeometryByID(state.scene,geometry,static_cast<unsigned>(state.sources.size()));
         rtcReleaseGeometry(geometry);

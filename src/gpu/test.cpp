@@ -75,15 +75,23 @@ int main() try {
     scene[2].surface=Surface::Transparent;
     Lighting l;
     l.samples=512;
+    auto reversed=scene;
+    reversed[1].indices={0,2,1};
+    auto through=session.lighting(reversed,s,l);
+    for(auto& sample:through[0])
+        require(sample.visibility==1 && length(sample.received)==0,"backface blocked or emitted light");
     auto samples=session.lighting(scene,s,l);
     require(samples[2].empty(),"transparent bake");
-    Scene cpu(scene,s);
+    Scene cpu(scene,s,Scene::Mode::Lighting);
     for(unsigned i=0;i<2;++i) for(unsigned j=0;j<3;++j) {
         auto& vertex=scene[i].vertices[j];
-        auto origin=offset(vertex.position,vertex.normal);
+        const auto& vertices=scene[i].vertices;
+        auto center=(vertices[0].position+vertices[1].position+vertices[2].position)*(1.f/3);
+        auto span=unit(center-vertex.position)*.16f;
         auto key=mix64(mix64(s.seed+i)+j);
         Sample expected;
         for(unsigned k=0;k<l.samples;++k) {
+            auto origin=offset(vertex.position+span*((k+.5f)/l.samples),vertex.normal);
             auto hit=cpu.trace(origin,diffuse(vertex.normal,key+k),l.distance);
             if(!hit) ++expected.visibility;
             else expected.received=expected.received+hit.interpolate([](auto& v){return v.glow;});
@@ -92,6 +100,24 @@ int main() try {
         require(length(samples[i][j].received-expected.received*(l.strength/l.samples))<1.e-4f,"received glow");
     }
     require(session.timings().dispatch_ms>0 && session.timings().accel_ms>0,"timings");
+    // Unequal incident areas and an odd budget exercise partial jobs and accumulation.
+    receiver.vertices.push_back({{0,0,-2},{0,1,0}});
+    receiver.indices.insert(receiver.indices.end(),{0,1,3});
+    for(auto& mesh:scene) for(auto& vertex:mesh.vertices) vertex.color={.5f,.5f,.5f,1};
+    l.samples=65;
+    l.super_emissive=true;
+    auto copy=scene;
+    bake(copy,s,l);
+    s.remaining_rays=std::make_shared<std::atomic<std::uint64_t>>(7*l.samples);
+    auto split=session.lighting(scene,s,l);
+    require(s.remaining_rays->load()==0,"split job ray budget");
+    auto gpu_lod=scene;
+    compose(gpu_lod,split,l,s);
+    for(std::size_t i=0;i<receiver.vertices.size();++i)
+        for(int channel=0;channel<4;++channel)
+            require(std::abs(copy[0].vertices[i].color[channel]-gpu_lod[0].vertices[i].color[channel])<1.e-4f,
+                    "split AO and glow CPU/GPU mismatch");
+    s.remaining_rays.reset();
     s.gpu_memory_bytes=1;
     fails([&]{ session.lighting(scene,s,l); },"memory budget");
     s.gpu_memory_bytes=0;
