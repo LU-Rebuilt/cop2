@@ -13,6 +13,8 @@ directory. Override any individual destination with `--output PATH` for the main
 a path after its flag, such as `--icon ./images/Dragon.png`. Explicit relative paths resolve
 from the working directory. Standalone `render` defaults to a sibling PNG.
 
+Use `--icon-from-nif` with `build --icon` to draw from the serialized NIF. A later `render` with the same seed and settings then uses the same quantized geometry and colors. Separate glow layers absent from the NIF are approximated as in any standalone render.
+
 With lighting enabled, add `--unlit before.nif` to save the same geometry just before the vertex bake.
 
 For the pose editor, `render --modules` accepts `--assembly preview.nif` to save the

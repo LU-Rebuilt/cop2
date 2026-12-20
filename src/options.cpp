@@ -144,6 +144,7 @@ Options parse_options(int argc, char** argv) {
     for (int i = modular?4:3; i < argc; ++i) {
         const std::string key(argv[i]);
         if (!seen.insert(key).second) throw std::invalid_argument("duplicate option: " + key);
+        if (key == "--icon-from-nif") { o.icon_from_nif = true; continue; }
         if (key == "--replace") { o.replace = true; continue; }
         if (key == "--timings") { o.timings = true; continue; }
         if (key == "--optimize") { o.optimize=o.hsr=o.lighting=o.materials=true; continue; }

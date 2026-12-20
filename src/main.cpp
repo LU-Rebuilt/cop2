@@ -181,6 +181,7 @@ int main(int argc, char** argv) {
 #ifdef COP2_TRACING
                      "cop2 render MODEL.nif [--output IMAGE.png] [--preset BrickBuild|Car|Rocket]\n"
                      "cop2 render --modules 1:4713+1:4714+1:4715 --client CLIENT --output IMAGE.dds [--assembly PREVIEW.nif]\n"
+                     "Add --icon-from-nif for reproducible server redraws from the exported mesh.\n"
                      "Build with lighting accepts --unlit FILE.nif for a pre-bake copy.\n"
                      "Build also supports --icon [IMAGE.dds|IMAGE.png] and --preset. Add --preview IMAGE.png for a PNG copy.\n"
                      "Comparison: --optimize --comparison [SHEET.png]\n"

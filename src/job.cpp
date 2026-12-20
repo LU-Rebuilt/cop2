@@ -50,6 +50,7 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     if(build && o.client.empty()) throw std::invalid_argument("build requires client");
     if(!build && (o.hsr||o.lighting||o.materials))
         throw std::invalid_argument("processing requires build");
+    if(o.icon_from_nif && (!build || o.image==Image::None)) throw std::invalid_argument("icon-from-nif requires build with an icon");
     if(o.include_unlit && (!build || !o.lighting)) throw std::invalid_argument("unlit output requires lighting");
     if(o.include_mask&&!o.hsr) throw std::invalid_argument("mask requires HSR");
     if(o.include_comparison && !o.hsr) throw std::invalid_argument("comparison requires --optimize or --hsr");
@@ -234,7 +235,7 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     });
     if(o.optimize) stage("layout",[&]{ for(auto& lod:model.lods) optimize_layout(lod); });
     if(o.hsr||o.lighting) result.processed=describe(model);
-    if(o.image!=Image::None) image(model.lods[0]);
+    if(o.image!=Image::None && !o.icon_from_nif) image(model.lods[0]);
     if(o.include_comparison) stage("comparison",[&] {
         // Device initialization is already included in the stage that triggered it.
         double ms=result.stage_ms.at("hsr");
@@ -263,6 +264,14 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     stage("export",[&]{ result.nif=write_nif(model); });
     result.stage_ms["readback"]=result.nif.readback_ms;
     result.stage_ms["export"]-=result.nif.readback_ms;
+#ifdef COP2_TRACING
+    if(o.icon_from_nif) {
+        // Use exactly the data available to a later standalone render, including NIF quantization.
+        Lod saved;
+        stage("readNif",[&]{ saved=read_nif_lod(result.nif.bytes,result.warnings); });
+        image(saved);
+    }
+#endif
     return result;
 }
 }
