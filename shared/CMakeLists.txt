@@ -21,7 +21,7 @@ endif()
 if(NOT TARGET lu_assets)
     FetchContent_Declare(lu_assets
         GIT_REPOSITORY https://github.com/LU-Rebuilt/lu-assets.git
-        GIT_TAG 94b21eb4d2ece517ad9fe06a61396f567228e744
+        GIT_TAG c95b2a205b3fe22f49a6dc2bc6f033e402732369
         GIT_SUBMODULES ""
         SOURCE_SUBDIR src/cop2_unused)
     FetchContent_MakeAvailable(lu_assets)
