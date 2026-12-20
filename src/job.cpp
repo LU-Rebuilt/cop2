@@ -50,6 +50,7 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
     if(build && o.client.empty()) throw std::invalid_argument("build requires client");
     if(!build && (o.hsr||o.lighting||o.materials))
         throw std::invalid_argument("processing requires build");
+    if(o.include_unlit && (!build || !o.lighting)) throw std::invalid_argument("unlit output requires lighting");
     if(o.include_mask&&!o.hsr) throw std::invalid_argument("mask requires HSR");
     if(o.include_comparison && !o.hsr) throw std::invalid_argument("comparison requires --optimize or --hsr");
     if(o.operation==Operation::Render && o.image==Image::None) throw std::invalid_argument("render requires image");
@@ -216,6 +217,7 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
             result.masks.push_back(std::move(mask));
         }
     });
+    if(o.include_unlit) stage("unlit",[&]{ result.unlit=write_nif(model); });
     if(o.lighting) stage("lighting",[&] {
         for(auto& lod:model.lods) {
             auto b=dispatch("lighting",result.bakes.size(),

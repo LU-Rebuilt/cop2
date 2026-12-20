@@ -36,7 +36,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert source.read_bytes() == original
     run("--comparison", fails=True)
     run("--hsr", "--comparison", "sheet.jpg", fails=True)
-    run("--optimize", "--replace", "--icon")
+    run("--unlit", "before.nif", fails=True)
+    run("--optimize", "--unlit", "Brick.v2.nif", "--replace", fails=True)
+    run("--optimize", "--replace", "--icon", "--unlit", "before.nif")
+    assert (root/"before.nif").read_bytes().startswith(b"Gamebryo")
+    assert (root/"before.nif").read_bytes() != (root/"Brick.v2.nif").read_bytes()
     regular = [(root/("Brick.v2"+s)).read_bytes() for s in (".nif", ".dds")]
     r=run("--optimize", "--replace", "--icon", "--comparison")["comparison"]
     assert r["removed"] == r["before"] - r["after"]

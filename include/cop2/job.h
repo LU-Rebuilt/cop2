@@ -26,7 +26,7 @@ struct Request {
     bool materials{}, hsr{}, lighting{}, optimize{};
     Lighting light;
     Visibility visibility;
-    bool include_assembly{}, include_preview{}, automatic_ground{}, include_mask{}, include_comparison{};
+    bool include_unlit{}, include_assembly{}, include_preview{}, automatic_ground{}, include_mask{}, include_comparison{};
     Image image{};
     std::string preset{"BrickBuild"};
     std::uint64_t max_rays{};
@@ -58,7 +58,7 @@ struct Result {
     std::optional<float> ground;
     std::vector<Mask> masks;
     std::vector<BakeStats> bakes;
-    lu::brick::NifResult nif;
+    lu::brick::NifResult nif, unlit;
     std::vector<std::uint8_t> image, preview, comparison, lxfml;
     std::uint32_t rgba_crc{};
     int shader_id{100};
