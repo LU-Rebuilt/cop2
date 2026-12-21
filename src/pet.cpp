@@ -226,23 +226,32 @@ struct Buffer:Bytes {
     }
 };
 }
-NifResult Pet::skin(const Lod& lod,const std::filesystem::path& client,bool embed_idle) const {
+NifResult Pet::skin(const Lod& lod,const std::filesystem::path& client,bool embed_idle,bool bend_knees) const {
     auto src=resource(client,"mesh/pets/quadruped/pq_goat.nif",214681,3052009713u);
     std::vector<Vec3> pos;
     Buffer normals,colors,indices,weights;
     constexpr unsigned palette=11;
     std::array<std::vector<Vec3>,palette> points;
     constexpr size_t skin=133073;
+    std::array<std::array<float,13>,palette> binds;
+    std::array<float,palette> pivot_y{};
+    for(unsigned i=0;i<palette;++i) {
+        auto& b=binds[i];
+        std::memcpy(b.data(),src.data()+skin+57+70*i,sizeof(float)*b.size());
+        // Invert the stock unit-scale skin transform to get the joint in bind space.
+        pivot_y[i]=-(b[1]*b[9]+b[4]*b[10]+b[7]*b[11]);
+    }
     for(auto& m:lod) {
         if(m.indices.empty()) continue;
         if(pos.size()+m.vertices.size()>65535 || indices.size()/2+m.indices.size()>3*65535)
             throw std::runtime_error("pet exceeds single skin partition limit");
-        const unsigned j=bone.at(m.part);
-        float bind[13];
-        std::memcpy(bind,src.data()+skin+57+70*j,sizeof bind);
+        const unsigned upper=bone.at(m.part);
+        const float joint=upper+1<palette ? pivot_y[upper+1] : 0.f;
         for(auto index:m.indices) indices.word(index+pos.size());
         for(auto& v:m.vertices) {
             pos.push_back(v.position);normals.put(v.normal);colors.put(v.color);
+            const auto j=pet_vertex_bone(upper,v.position[1],joint,bend_knees);
+            const auto& bind=binds[j];
             weights.put(uint32_t(j));
             Vec3 p{};
             for(int k=0;k<3;++k) {

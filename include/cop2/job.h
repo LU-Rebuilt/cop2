@@ -30,6 +30,7 @@ struct Request {
     bool materials{}, hsr{}, lighting{}, optimize{};
     Lighting light;
     Visibility visibility;
+    bool bend_pet_knees{};
     bool embed_pet_idle{}, icon_from_nif{}, include_unlit{}, include_assembly{}, include_preview{}, automatic_ground{}, include_mask{}, include_comparison{};
     Image image{};
     std::string preset{"BrickBuild"};

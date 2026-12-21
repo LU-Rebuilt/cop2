@@ -64,6 +64,9 @@ the existing rig and clips. The input needs a stacked, opposed 2540 pair
 and four distinct limb attachments. Head and tail are optional. If brick
 mode has dropped limb joints, COP2 reads the connector definitions from
 the client's `res/brickdb.zip`. Supply `--client` when inspecting these saves.
+A leg can slide onto a chassis bar or attach by a stud to the receiver at
+its tip. A stud elsewhere on the torso does not count as a leg.
+As Christopher put it on December 21, 2026, “we need our connections to be as close to lu/ldd as possible”.
 With `--type automatic`, COP2 checks the whole LOD0 mesh in the rig's bind
 pose before optimization. X, Y and Z may span up to 12, 10 and 15 studs.
 The lowest vertex of each limb must lie within 0.2 studs of the ground.
@@ -84,6 +87,12 @@ rig coordinates back to the source model. Its 12 floats follow LXFML order
 (X, Y, Z basis columns and translation in model units). For placement,
 compose the saved model transform with this transform. A following pet uses
 the rig directly.
+
+Legs are rigid by default. The experimental `--bend-pet-knees` build option
+(`Request::bend_pet_knees`) assigns vertices below each elbow or knee to
+the corresponding lower bone. The joint heights come from the stock rig.
+Triangles across a joint can stretch. Omit the option for rigid limbs.
+Both modes use the same animations and recognition rules.
 
 For a server that delivers a single NIF, use `--type automatic --embed-pet-idle`
 or set `Request::embed_pet_idle`. Recognized pets loop the stock

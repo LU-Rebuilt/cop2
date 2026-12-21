@@ -144,6 +144,7 @@ Options parse_options(int argc, char** argv) {
     for (int i = modular?4:3; i < argc; ++i) {
         const std::string key(argv[i]);
         if (!seen.insert(key).second) throw std::invalid_argument("duplicate option: " + key);
+        if (key == "--bend-pet-knees") { o.bend_pet_knees = true; continue; }
         if (key == "--embed-pet-idle") { o.embed_pet_idle = true; continue; }
         if (key == "--icon-from-nif") { o.icon_from_nif = true; continue; }
         if (key == "--replace") { o.replace = true; continue; }
@@ -185,6 +186,8 @@ Options parse_options(int argc, char** argv) {
     }
     if(seen.contains("--type") && seen.contains("--preset")) throw std::invalid_argument("use --type or legacy --preset");
     if(modular && !seen.contains("--type")) o.type=ModelType::Automatic;
+    if(o.bend_pet_knees && (o.command!="build" || (o.type!=ModelType::Automatic && o.type!=ModelType::QuadrupedPet)))
+        throw std::invalid_argument("--bend-pet-knees requires automatic or quadruped-pet build");
     if(o.embed_pet_idle && (o.command!="build" || !o.kfm.empty() || (o.type!=ModelType::Automatic && o.type!=ModelType::QuadrupedPet)))
         throw std::invalid_argument("--embed-pet-idle requires automatic or quadruped-pet build without --kfm");
     if(!o.kfm.empty() && (o.command!="build" || o.kfm.extension()!=".kfm"))

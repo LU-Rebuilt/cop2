@@ -1,9 +1,55 @@
 #include "cop2/job.h"
+#include "../src/pet.h"
 #include "source_fixture.h"
+#include "lego/brick_assembly/connectivity.h"
 #include <cmath>
 
+static void bar_tip_legs() {
+    using namespace lu::assets;
+    cop2::Pet pet;
+    pet.frame={1,0,0,0,1,0,0,0,1,0,0,0};
+    BrickGraph graph;
+    graph.parts={2,3,7,8,9,10};
+    // Saved build with three studs seated at the tips and one sliding socket.
+    auto leg=[&](int part,int body,BrickVector position,bool sliding=false) {
+        BrickConnector bar,foot;
+        bar.position=foot.position=position;
+        bar.type=22; bar.cell=9; foot.type=23; foot.cell=1;
+        if(sliding) {
+            bar.family=foot.family=ConnectorFamily::Axel;
+            bar.type=7; foot.type=6;
+            bar.axis=foot.axis={1,0,0};
+            bar.length=.35f; foot.length=.32f;
+        }
+        auto i=graph.sites.size();
+        graph.sites.push_back({part,foot});
+        graph.sites.push_back({body,bar});
+        graph.edges.push_back({i,i+1,connection_kind(foot,bar)});
+    };
+    leg(7,3,{-.4f,.248f,.8f});
+    leg(8,2,{-.4f,-.072f,-.8f},true);
+    leg(9,2,{1.2f,-.072f,-.8f});
+    leg(10,3,{1.2f,.248f,.8f});
+    std::string reason;
+    require(cop2::assign_pet_branches(pet,graph,3,2,reason),"mixed bar and stud legs");
+    require(pet.bone.at(7)==4 && pet.bone.at(8)==9 && pet.bone.at(9)==7 && pet.bone.at(10)==2,
+            "bar tip limb roles");
+    graph.sites[7].site.position={0,0,0};
+    graph.sites[6].site.position={0,0,0};
+    require(!cop2::assign_pet_branches(pet,graph,3,2,reason) && reason=="missing limb attachment",
+            "ordinary torso stud cannot supply a leg");
+}
+
 int main(int argc,char** argv) try {
+    bar_tip_legs();
     std::string raw=R"(<LXFML versionMajor="5"><Bricks><Brick refID="4" designID="2"><Part refID="7" designID="2" materials="330" decoration="0"><Bone refID="1" transformation="1,0,0,0,1,0,0,0,1,3,-4,5"/></Part></Brick></Bricks></LXFML>)";
+    for(unsigned b=0;b<11;++b) {
+        const bool upper=b==2 || b==4 || b==7 || b==9;
+        require(cop2::pet_vertex_bone(b,0,.8f,true)==b+unsigned(upper),"lower limb palette");
+        require(cop2::pet_vertex_bone(b,.8f,.8f,true)==b,"joint boundary");
+        require(cop2::pet_vertex_bone(b,1,.8f,true)==b,"above joint");
+        require(cop2::pet_vertex_bone(b,0,.8f,false)==b,"rigid default");
+    }
     auto data=zip("IMAGE100.LXFML",raw);
     auto dir=argc>1 ? fs::path(argv[1]) : fs::temp_directory_path()/("cop2-api-"+std::to_string(std::random_device{}()));
     require(fs::create_directory(dir),"test directory");
@@ -25,6 +71,7 @@ int main(int argc,char** argv) try {
     auto fallback=cop2::run_job(detect,data,&cache);
     require(fallback.model_type=="brick-build" && fallback.nif.bytes==plain.nif.bytes &&
             fallback.kfm.empty(),"automatic preserves static builds");
+    detect.bend_pet_knees=true;
     detect.embed_pet_idle=true;
     auto ordinary=cop2::run_job(detect,data,&cache);
     require(ordinary.nif.bytes==plain.nif.bytes && ordinary.kfm.empty() && ordinary.animation_header.empty(),

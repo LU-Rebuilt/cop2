@@ -20,6 +20,12 @@ bool connect_pet(Pet& pet,const lu::assets::LxfmlFile& file,int upper,int lower,
         return reject(std::string("cannot infer attachments: ")+error.what());
     }
 
+    return assign_pet_branches(pet,graph,upper,lower,reason);
+}
+
+bool assign_pet_branches(Pet& pet,const lu::assets::BrickGraph& graph,int upper,int lower,std::string& reason) {
+    using namespace lu::assets;
+    auto reject=[&](std::string why) {reason=std::move(why);return false;};
     std::map<int,std::set<int>> edges;
     for(int id:graph.parts) edges.try_emplace(id);
     pet.bone={{upper,0},{lower,0}};
@@ -28,23 +34,29 @@ bool connect_pet(Pet& pet,const lu::assets::LxfmlFile& file,int upper,int lower,
         if(edge.kind!=ConnectionKind::Attachment) continue;
         auto* bar=&graph.sites[edge.first];
         auto* clip=&graph.sites[edge.second];
-        if(bar->site.family==ConnectorFamily::Axel && bar->site.type==6) std::swap(bar,clip);
-        // Only the two 2540 bars define pet sockets. All other attachments
-        // stay within the branch, including internal joints.
-        if(bar->site.family!=ConnectorFamily::Axel || bar->site.type!=7 || clip->site.type!=6 ||
-           (bar->part!=upper && bar->part!=lower)) {
+        if(clip->part==upper || clip->part==lower) std::swap(bar,clip);
+        const auto& site=bar->site;
+        // LU can attach a stud to the receiver at a bar tip without
+        // overlapping the bar. Only fields at a pet socket define a branch.
+        const bool shaft=site.family==ConnectorFamily::Axel && site.type==7 && clip->site.type==6;
+        const bool receiver=site.family==ConnectorFamily::Field && site.type==22 && clip->site.type==23;
+        int slot=0;
+        if((bar->part==upper || bar->part==lower) && (shaft || receiver)) {
+            BrickVector anchor{};
+            for(int i=0;i<3;++i) {
+                float offset=site.position[i]-pet.frame[9+i];
+                if(shaft) offset+=site.axis[i]*site.length*.5f;
+                for(int j=0;j<3;++j) anchor[j]+=pet.frame[j*3+i]*offset;
+            }
+            slot=pet_socket(anchor);
+            if(shaft && !slot) return reject("ambiguous chassis attachment");
+        }
+        if(!slot) {
             edges.at(bar->part).insert(clip->part);
             edges.at(clip->part).insert(bar->part);
             continue;
         }
-        const auto& site=bar->site;
-        BrickVector midpoint{};
-        for(int i=0;i<3;++i) {
-            float offset=site.position[i]+site.axis[i]*site.length*.5f-pet.frame[9+i];
-            for(int j=0;j<3;++j) midpoint[j]+=pet.frame[j*3+i]*offset;
-        }
-        int slot=pet_socket(midpoint);
-        if(!slot || !occupied.insert(slot).second || !pet.bone.emplace(clip->part,slot).second)
+        if(!occupied.insert(slot).second || !pet.bone.emplace(clip->part,slot).second)
             return reject("ambiguous chassis attachment");
     }
     for(int limb:{2,4,7,9}) if(!occupied.contains(limb)) return reject("missing limb attachment");

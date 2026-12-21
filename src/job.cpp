@@ -209,7 +209,7 @@ Result run_job(const Request& request,std::span<const std::uint8_t> input,Resour
         }
         result.warnings.emplace_back("Quadruped export uses one opaque LOD with the stock goat rig");
     }
-    auto export_mesh=[&]{ return pet?pet->skin(model.lods.front(),o.client,o.embed_pet_idle):write_nif(model); };
+    auto export_mesh=[&]{ return pet?pet->skin(model.lods.front(),o.client,o.embed_pet_idle,o.bend_pet_knees):write_nif(model); };
 #ifdef COP2_TRACING
     std::string fallback;
     Lod original;
