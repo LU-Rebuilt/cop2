@@ -116,6 +116,9 @@ const Palette& palette(Palette& local, const fs::path& root, const Limits& limit
         Material m;
         m.color = {channel("Red"),channel("Green"),channel("Blue"),channel("Alpha")};
         m.glitter = type == "glitter";
+        // LU stores phosphorescent white with the same alpha as glass.
+        // Its glow needs an opaque surface. Preserve deliberately changed opacity.
+        if (id == 294 && m.color[3] == 150.f / 255.f) m.color[3] = 1.f;
         // LU Toolbox material families, while preserving the effective client's color.
         if (m.color[3] < 1) m.surface = Surface::Transparent;
         else if (type == "glow" || id == 50 || id == 294 || id == 329 ||

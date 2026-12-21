@@ -27,7 +27,11 @@ int main() try {
         ~Cleanup(){std::error_code ec; fs::remove_all(root,ec);}
     } cleanup{root};
     auto res=root/"ReS";
-    save(res/"BRICKDB.ZIP",zip("materials.xml",R"(<Materials><Material MatID="330" Red="25" Green="75" Blue="255" Alpha="150" MaterialType="shinyPlastic"/><Material MatID="21" Red="255" Green="0" Blue="0" Alpha="255" MaterialType="shinyPlastic"/></Materials>)"));
+    save(res/"BRICKDB.ZIP",zip("materials.xml",R"(<Materials>
+        <Material MatID="330" Red="25" Green="75" Blue="255" Alpha="150" MaterialType="shinyPlastic"/>
+        <Material MatID="294" Red="254" Green="252" Blue="213" Alpha="150" MaterialType="shinyPlastic"/>
+        <Material MatID="21" Red="255" Green="0" Blue="0" Alpha="255" MaterialType="shinyPlastic"/>
+    </Materials>)"));
     for (int lod=0;lod<3;++lod) {
         const auto dir=res/(lod==1?"Bricks_ldd":"")/"BrickPrimitives"/("LoD"+std::to_string(lod));
         save(dir/"2.G",triangle());
@@ -45,6 +49,12 @@ int main() try {
     auto load=[&](std::string source) {
         return assemble(read_xml(zip("IMAGE100.LXFML",source)),root);
     };
+    const auto phosphor=load(std::string(raw).replace(raw.find("330"),3,"294"));
+    for (const auto& lod:phosphor.lods) {
+        const auto& m=lod.at(0);
+        require(m.surface==Surface::Glow && m.vertices.at(0).color[3]==1.f &&
+                m.vertices.at(0).glow[0]>.9f,"phosphorescent white treated as glass");
+    }
     auto annotated=[&](std::string type) {
         return load(std::string(raw).insert(raw.find("<Part ")+6,"partType='"+type+"' "));
     };
