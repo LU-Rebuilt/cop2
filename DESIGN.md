@@ -11,13 +11,22 @@ visual asset. Optimization is an explicit choice on any build, including reimpor
 “Preserve the HKX work on a separate branch for LU Studio and remove it from COP2 completely.”
 — Christopher, 19 December 2026.
 
+Christopher, December 20, 2026
+
+> Let's call it Content Collision Tools or CCT
+>
+> We have the authored brick collider primitives already. We can and should remove things like studs and tubes and use the brick body collider primitives.
+
 COP2 produces visual assets. For UGC the client generates its own collision. Studio owns
-authored collision and can reuse the experimental exporter and tests saved on
+collision authoring. Content Collision Tools (CCT) will export HKX for pre-built brick models
+from the authored brick body primitives. Visual triangles, studs and tubes are outside this
+initial export path. The experimental exporter and tests remain available on
 `archive/lu-studio-hkx` at `4a49e45`. Keep the underlying format support in lu-assets.
 
 | Component | Input and output | Responsibility |
 | --- | --- | --- |
-| `lu-assets` | File bytes ↔ format data | Existing XML, LXFML, primitive geometry, NIF and HKX format support. |
+| `lu-assets` | File bytes ↔ format data | XML, LXF, LXFML, brick definitions, placement transforms, primitive geometry, NIF and HKX formats. |
+| [CCT](https://github.com/LU-Rebuilt/cct) | Brick source and client definitions → HKX | Assemble authored body primitives, write collision and verify readback. |
 | COP2 C++ library | Source, effective client and settings → artifacts, metrics and diagnostics | Resolve resources, place parts, assign materials, assemble LODs, optionally optimize, batch and split, export and verify, render UGC images and enforce job budgets. |
 | COP2 CLI | Files and settings → core request, outputs, report and process status | Headless entry point for people, batch jobs and server workers. |
 | LU Studio | Project and authoring choices → import, preview, publish and reimport | Collision authoring, source preservation, paths, LOTs, database edits, deployment and editor UI. |
