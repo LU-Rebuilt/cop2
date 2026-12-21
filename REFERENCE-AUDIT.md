@@ -70,7 +70,7 @@ A spawned object alone does not demonstrate that the intended authored collision
 
 ### Updated dependency baseline
 
-The CLI pins [lu-assets 910d99f](https://github.com/LU-Rebuilt/lu-assets/tree/910d99f99ec45a4b11526b8694085af3538fae57).
+The CLI pins [lu-assets c293ef9](https://github.com/LU-Rebuilt/lu-assets/tree/c293ef99b7ce9a40f586c893c09419a8eaa2430b).
 The table above describes the older checkout. The pinned XML reader reports unmodeled entries.
 Upstream [607b870](https://github.com/LU-Rebuilt/lu-assets/commit/607b870) corrected the HKX root offsets
 and preserves supplied MOPP code. A tree without code can fall back to its child. Generating new MOPP

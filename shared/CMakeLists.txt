@@ -21,7 +21,7 @@ endif()
 if(NOT TARGET lu_assets)
     FetchContent_Declare(lu_assets
         GIT_REPOSITORY https://github.com/LU-Rebuilt/lu-assets.git
-        GIT_TAG 910d99f99ec45a4b11526b8694085af3538fae57
+        GIT_TAG c293ef99b7ce9a40f586c893c09419a8eaa2430b
         GIT_SUBMODULES ""
         SOURCE_SUBDIR src/cop2_unused)
     FetchContent_MakeAvailable(lu_assets)
@@ -38,6 +38,7 @@ if(NOT TARGET lu_assets)
 
     target_sources(lu_assets PRIVATE
         ${formats}/lego/brick_assembly/brick_definition.cpp
+        ${formats}/lego/brick_assembly/connectivity.cpp
         ${formats}/lego/lxfml/lxf_archive.cpp
         ${formats}/lego/ldraw/ldraw.cpp
         ${formats}/netdevil/modular/modular.cpp)

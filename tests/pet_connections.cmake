@@ -12,6 +12,10 @@ file(WRITE "${root}/Primitives/2555.xml" "<Primitive><Connectivity>
     <Axel type='6' angle='90' az='1' tx='.1' ty='1.208' length='.2'/>
     <Custom2DField type='23' width='0' ty='1'>0:1:1</Custom2DField>
     <Custom2DField type='22' width='0'>5:1:1</Custom2DField>
+    <Axel type='2' length='.4' tz='.6'/>
+    <Axel type='19' length='.4'/>
+    <Hinge type='42' tx='.6'/>
+    <Hinge type='43'/>
 </Connectivity></Primitive>")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf res/brickdb.zip --format=zip
     Materials.xml Primitives/2540.xml Primitives/2555.xml
@@ -41,6 +45,16 @@ part(5 2555 "${unit},-.2,-1.28,-.8")
 check(quadruped-pet)
 part(6 2555 "${unit},1,.04,.8")
 check(quadruped-pet)
+set(base "${bricks}")
+# A pin and a hinge extend one limb. Moving the hinge to bridge two
+# front legs must reject the whole assembly.
+part(7 2555 "${unit},1,.04,1.4")
+part(8 2555 "${unit},1.6,.04,1.4")
+check(quadruped-pet)
+set(bricks "${base}")
+part(7 2555 "${unit},.4,-.96,.8")
+check(brick-build)
+set(bricks "${base}")
 part(7 2555 "${unit},3,.04,.8")
 check(brick-build)
 file(REMOVE_RECURSE "${root}")
